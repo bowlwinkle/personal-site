@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { Icon } from 'semantic-ui-react'
 import { ContactInfo } from '../../components/contact'
-import { Map } from '../../components/animations/map'
+import { Journey } from '../../components/animations/journey'
 import { Media } from '../../components/media'
 import { ExperienceList } from '../../components/experience-list'
 import { ShowcaseGrid } from '../../components/showcase-card'
@@ -95,7 +95,7 @@ export function Home() {
           <ContactInfo />
         </div>
         <Media greaterThanOrEqual="tablet" className="heroArt">
-          <Map />
+          <Journey />
         </Media>
       </section>
 

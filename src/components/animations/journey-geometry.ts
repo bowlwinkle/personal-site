@@ -7,8 +7,8 @@
 export type Point = readonly [number, number]
 export type Stroke = { d: string; width: number; opacity: number }
 
-// Cropped to the drawing: mountain tops near y 86, trail enters near y 412
-export const VIEWBOX = { x: 0, y: 60, width: 400, height: 360 }
+// Cropped to the drawing: far peak near y 70, camp and legend near y 378
+export const VIEWBOX = { x: 0, y: 60, width: 400, height: 322 }
 
 const round = (n: number) => Math.round(n * 10) / 10
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -376,24 +376,35 @@ const DEEP_CORE: Point[] = [
   [208, 318],
 ]
 
+// The far massif: tallest thing in the picture, peeking out from behind the
+// front ridge and rising out of the fog
 const FAR_RANGE = wobble(
   [
-    [270, 232],
-    [279, 220],
-    [288, 210],
-    [300, 202],
-    [308, 192],
-    [314, 182],
-    [320, 172],
-    [330, 175],
-    [338, 166],
-    [345, 160],
-    [352, 154],
-    [360, 152],
-    [366, 157],
-    [372, 162],
-    [385, 170],
-    [400, 180],
+    // Steep, broken left side, from just above the trail into the unknown
+    [300, 207],
+    [303, 196],
+    [302, 188],
+    [307, 178],
+    [309, 166],
+    [313, 158],
+    [314, 146],
+    [319, 136],
+    [320, 124],
+    [325, 114],
+    [327, 102],
+    [331, 94],
+    [333, 84],
+    [337, 77],
+    [340, 70],
+    [346, 74],
+    [352, 80],
+    [360, 86],
+    [368, 92],
+    [376, 90],
+    [382, 88],
+    [388, 94],
+    [394, 103],
+    [400, 114],
   ],
   0.7,
   109
@@ -597,19 +608,37 @@ export function buildMountain() {
 
   const farRange = {
     ridge: polyline(FAR_RANGE),
-    strokes: bundle(
-      streaks(FAR_RANGE, {
+    strokes: bundle([
+      ...streaks(FAR_RANGE, {
         seed: 61,
-        count: 12,
-        dir: [0.3, 1],
-        length: [5, 16],
+        count: 8,
+        dir: [-0.15, 1],
+        span: [0.25, 0.55],
+        length: [10, 26],
         width: [0.25, 0.45],
-        opacity: [0.4, 0.8],
-      })
-    ),
+        opacity: [0.4, 0.7],
+      }),
+      // Shadowed right face below the summit
+      ...streaks(FAR_RANGE, {
+        seed: 62,
+        count: 14,
+        dir: [0.25, 1],
+        span: [0.55, 1],
+        length: [14, 40],
+        width: [0.35, 0.7],
+        opacity: [0.6, 0.95],
+        jitter: 0.2,
+      }),
+    ]),
   }
 
-  return { sections, shadowFace, deepShadow, farRange }
+  // The front ridge's outline, used to hide the far massif behind it
+  const frontSilhouette = polygon([
+    ...[...FRONT_LEFT].reverse(),
+    ...FRONT_RIGHT,
+  ])
+
+  return { sections, shadowFace, deepShadow, farRange, frontSilhouette }
 }
 
 // ---------- The trail ----------
@@ -633,10 +662,11 @@ function smooth(pts: Point[]): Cubic[] {
 // Enters low on the left, climbs the base of the left massif, crosses onto
 // the front ridge and ends at "here" on its crest
 const KNOWN_POINTS: Point[] = [
-  [10, 412],
-  [12, 380],
-  [18, 340],
-  [40, 305],
+  [118, 368],
+  [86, 360],
+  [58, 344],
+  [44, 322],
+  [48, 304],
   [70, 293],
   [92, 280],
   [106, 262],
@@ -663,7 +693,7 @@ const TRAIL_START = KNOWN_POINTS[0]
 const TRAIL = smooth(KNOWN_POINTS)
 const UNKNOWN = smooth(UNKNOWN_POINTS)
 
-const NEAR_Y = 412
+const NEAR_Y = 368
 const FAR_Y = 222
 
 // 1 at the viewer's feet, 0 at "here". Drives dot size and spacing so the

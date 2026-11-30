@@ -39,11 +39,24 @@ const MILESTONES: Milestone[] = [
 
 const MOUNTAIN = buildMountain()
 
-// Timing (ms)
-const START = 300
-const SECTION_GAP = 500
-const SECTION_FADE = 900
-const DOT_STEP = 22
+// Timing (ms), matched to the original Map
+const LOAD_DELAY = 500
+const BOUNCE = 1000 // start ring
+const PHASE = 350 // each mountain phase
+const DOT_STEP = 28 // trail drawing speed, per dot
+const CHECKPOINT = 600 // checkpoint bounce
+const PAUSE = 250 // trail waits this long at each checkpoint
+
+// Start ring, same style as the original Map's, scaled to this drawing
+const START_R = 9
+const START_STROKE = 3.5
+// Accent colours that stay put across themes: the fire and "here"
+const FIRE = '#f2762e'
+const FIRE_CORE = '#ffc845'
+const HERE = '#e5484d'
+const FORWARD = '#3b82f6'
+
+const checkpointR = (scale: number) => Math.round(4.6 * scale * 10) / 10
 
 const monthYear = (d: Date) =>
   d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
@@ -96,75 +109,105 @@ export function Journey({
     if (!svg || reduced) return
     const $ = (selector: string) => svg.querySelectorAll(selector)
     const loops: anime.AnimeInstance[] = []
+    const timeline = anime.timeline({ easing: 'easeInOutSine' })
+    let t = LOAD_DELAY
 
-    const sections = MOUNTAIN.sections.length
-    const shadeAt = START + sections * SECTION_GAP
-    const trailAt = shadeAt + 2 * SECTION_GAP + 300
-    const hereAt = trailAt + trail.dots.length * DOT_STEP
-    const unknownAt = hereAt + 500
+    // 1. Start ring bounces in, like the original Map
+    timeline.add(
+      {
+        targets: $('[data-start]'),
+        r: [0, START_R],
+        duration: BOUNCE,
+        easing: 'easeOutBounce',
+      },
+      t
+    )
+    timeline.add(
+      {
+        targets: $('[data-camp]'),
+        scale: [0, 1],
+        opacity: [0, 1],
+        duration: BOUNCE,
+        easing: 'easeOutBounce',
+      },
+      t + 150
+    )
+    t += BOUNCE
 
-    const timeline = anime.timeline({ easing: 'easeInOutSine', autoplay: true })
+    // 2. The mountain phases in, one part at a time
+    const phases = [
+      ...MOUNTAIN.sections.map((s) => `[data-section="${s.id}"]`),
+      '[data-shade="face"]',
+      '[data-shade="deep"]',
+    ]
+    phases.forEach((selector) => {
+      timeline.add(
+        { targets: $(selector), opacity: [0, 1], duration: PHASE },
+        t
+      )
+      t += PHASE
+    })
 
-    MOUNTAIN.sections.forEach((s, i) => {
+    // 3. The trail draws to each checkpoint, which bounces in, then carries on
+    const dots = Array.from($('[data-trail="dot"]'))
+    let drawn = 0
+    const drawTo = (end: number) => {
+      const targets = dots.slice(drawn, end)
+      if (!targets.length) return
       timeline.add(
         {
-          targets: $(`[data-section="${s.id}"]`),
+          targets,
           opacity: [0, 1],
-          duration: SECTION_FADE,
-        },
-        START + i * SECTION_GAP
-      )
-    })
-    timeline
-      .add(
-        { targets: $('[data-shade="face"]'), opacity: [0, 1], duration: 900 },
-        shadeAt
-      )
-      .add(
-        { targets: $('[data-shade="deep"]'), opacity: [0, 1], duration: 900 },
-        shadeAt + SECTION_GAP
-      )
-      .add(
-        {
-          targets: $('[data-trail="dot"]'),
-          opacity: [0, 1],
-          duration: 200,
+          duration: 120,
           delay: anime.stagger(DOT_STEP),
         },
-        trailAt
+        t
       )
-
+      t += targets.length * DOT_STEP
+      drawn = end
+    }
     trail.milestones.forEach((m, i) => {
+      if (i === 0) return // the start ring
+      drawTo(m.dot + 1)
       timeline.add(
         {
-          targets: $(`[data-milestone="${i}"]`),
-          opacity: [0, 1],
-          scale: [0, 1],
-          duration: 500,
-          easing: 'easeOutBack',
+          targets: $(`[data-checkpoint="${i}"]`),
+          r: [0, checkpointR(m.scale)],
+          duration: CHECKPOINT,
+          easing: 'easeOutBounce',
         },
-        trailAt + m.dot * DOT_STEP
+        t
       )
+      t += PAUSE
     })
+    drawTo(dots.length)
 
+    // 4. You are here
     timeline
       .add(
         {
-          targets: $('[data-here]'),
-          opacity: [0, 1],
-          scale: [0, 1],
-          duration: 500,
-          easing: 'easeOutBack',
+          targets: $('[data-here-dot]'),
+          r: [0, 3.6],
+          duration: CHECKPOINT,
+          easing: 'easeOutBounce',
         },
-        hereAt
+        t
       )
+      .add(
+        { targets: $('[data-legend="here"]'), opacity: [0, 1], duration: 400 },
+        t + 200
+      )
+    t += CHECKPOINT
+
+    // 5. The unknown fades in ahead
+    timeline
       .add(
         {
           targets: $('[data-unknown="range"]'),
           opacity: [0, 1],
-          duration: 1600,
+          duration: 1200,
         },
-        unknownAt
+        t
       )
       .add(
         {
@@ -173,12 +216,30 @@ export function Journey({
           duration: 300,
           delay: anime.stagger(45),
         },
-        unknownAt + 300
+        t + 300
       )
       .add(
-        { targets: $('[data-unknown="mark"]'), opacity: [0, 1], duration: 800 },
-        unknownAt + 300 + trail.unknownDots.length * 45
+        {
+          targets: $('[data-unknown="mark"], [data-legend="forward"]'),
+          opacity: [0, 1],
+          duration: 800,
+        },
+        t + 300 + trail.unknownDots.length * 45
       )
+
+    // The fire flickers from the moment camp is up
+    loops.push(
+      anime({
+        targets: $('[data-flame]'),
+        scaleY: [1, 1.15],
+        scaleX: [1, 0.92],
+        duration: 420,
+        delay: anime.stagger(140),
+        easing: 'easeInOutSine',
+        direction: 'alternate',
+        loop: true,
+      })
+    )
 
     timeline.finished.then(() => {
       loops.push(
@@ -207,12 +268,6 @@ export function Journey({
     }
   }, [reduced, trail])
 
-  const popIn = {
-    opacity: hidden,
-    transformBox: 'fill-box' as const,
-    transformOrigin: '50% 100%',
-  }
-
   return (
     <svg
       ref={svgRef}
@@ -222,7 +277,15 @@ export function Journey({
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label="A trail winding up a mountain past career milestones, toward an unknown range in the mist"
-      style={{ maxWidth: 440, height: 'auto', overflow: 'visible' }}
+      // Reset fill/stroke here: the theme gives every svg a fill and stroke,
+      // which children would otherwise inherit
+      style={{
+        maxWidth: 440,
+        height: 'auto',
+        overflow: 'visible',
+        fill: 'none',
+        stroke: 'none',
+      }}
     >
       <defs>
         <clipPath id="journeyShadowFace">
@@ -276,6 +339,30 @@ export function Journey({
               </g>
             )
         )}
+        {/* The far range thins out into the background */}
+        <linearGradient
+          id="journeyFarFade"
+          x1="0"
+          y1="70"
+          x2="0"
+          y2="235"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0" stopColor="white" stopOpacity="0.95" />
+          <stop offset="0.5" stopColor="white" stopOpacity="0.5" />
+          <stop offset="1" stopColor="white" stopOpacity="0" />
+        </linearGradient>
+        <mask id="journeyBehindFront">
+          <rect width="400" height="500" fill="white" />
+          <path d={MOUNTAIN.frontSilhouette} fill="black" />
+        </mask>
+        <mask id="journeyFarMask">
+          <rect width="400" height="500" fill="url(#journeyFarFade)" />
+          <path d={MOUNTAIN.frontSilhouette} fill="black" />
+        </mask>
+        <filter id="journeyHaze">
+          <feGaussianBlur stdDeviation="0.6" />
+        </filter>
         <filter
           id="journeyMistBlur"
           x="-50%"
@@ -289,7 +376,7 @@ export function Journey({
 
       {/* The unknown: a far range in the mist, behind everything */}
       <g data-unknown="range" style={{ opacity: hidden }}>
-        <g opacity="0.45">
+        <g opacity="0.5" mask="url(#journeyFarMask)" filter="url(#journeyHaze)">
           <path
             d={MOUNTAIN.farRange.ridge}
             stroke={color}
@@ -307,10 +394,33 @@ export function Journey({
             />
           ))}
         </g>
-        <g filter="url(#journeyMistBlur)" fill={color}>
-          <ellipse data-mist cx="330" cy="214" rx="72" ry="11" opacity="0.14" />
-          <ellipse data-mist cx="365" cy="186" rx="44" ry="8" opacity="0.12" />
-          <ellipse data-mist cx="300" cy="244" rx="56" ry="9" opacity="0.1" />
+        <g mask="url(#journeyBehindFront)">
+          <g filter="url(#journeyMistBlur)" fill={FORWARD}>
+            <ellipse
+              data-mist
+              cx="335"
+              cy="168"
+              rx="80"
+              ry="12"
+              opacity="0.16"
+            />
+            <ellipse
+              data-mist
+              cx="372"
+              cy="132"
+              rx="46"
+              ry="9"
+              opacity="0.12"
+            />
+            <ellipse
+              data-mist
+              cx="320"
+              cy="205"
+              rx="70"
+              ry="11"
+              opacity="0.14"
+            />
+          </g>
         </g>
       </g>
 
@@ -415,7 +525,7 @@ export function Journey({
         ))}
       </g>
 
-      <g fill={color}>
+      <g fill={FORWARD}>
         {trail.unknownDots.map((d, i) => (
           <circle
             key={i}
@@ -441,46 +551,106 @@ export function Journey({
         ?
       </text>
 
-      {/* Milestones, spaced by days elapsed */}
-      {trail.milestones.map((m, i) => (
-        <g key={i} transform={`translate(${m.x} ${m.y}) scale(${m.scale})`}>
-          <g data-milestone={i} style={popIn}>
-            <title>{`${m.label}, ${monthYear(m.date)}`}</title>
-            <rect x="-6" y="-18" width="18" height="22" fill="transparent" />
+      {/* Camp right of the start: tent, with a small fire in front of it */}
+      <g
+        transform={`translate(${trail.milestones[0].x} ${trail.milestones[0].y})`}
+      >
+        <g
+          data-camp
+          style={{
+            opacity: hidden,
+            transformBox: 'fill-box',
+            transformOrigin: '50% 100%',
+          }}
+        >
+          <g transform="translate(34 -2)">
+            {/* Shadow side of the tent (light from the left) */}
+            <path d="M0 -18L13 0H2Z" fill={color} fillOpacity="0.35" />
             <path
-              d="M0 0V-15"
+              d="M-14 0L0 -18L13 0M0 -18L-3 0M0 -18L2 0M-18 0H17"
+              stroke={color}
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+          <g transform="translate(52 7) scale(0.75)">
+            <circle r="13" cy="-5" fill={FIRE} opacity="0.14" />
+            <path
+              d="M-7 2L7 -2M-7 -2L7 2"
               stroke={color}
               strokeWidth="1.5"
               strokeLinecap="round"
             />
-            <path d="M0 -15L9 -12L0 -9Z" fill={color} />
-            <circle r="1.8" fill={color} />
+            <path
+              data-flame
+              d="M0 -15C5 -9 6 -4 3.5 -0.5C1.5 1 -1.5 1 -3.5 -0.5C-6 -4 -4 -9 0 -15Z"
+              fill={FIRE}
+              style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
+            />
+            <path
+              data-flame
+              d="M0 -9C2.6 -6 3 -3 1.6 -0.8C0.6 0 -0.6 0 -1.6 -0.8C-3 -3 -2.4 -6 0 -9Z"
+              fill={FIRE_CORE}
+              style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
+            />
           </g>
+        </g>
+      </g>
+
+      {/* Start ring and checkpoints, spaced by days elapsed */}
+      {trail.milestones.map((m, i) => (
+        <g key={i}>
+          <title>{`${m.label}, ${monthYear(m.date)}`}</title>
+          <circle cx={m.x} cy={m.y} r={i ? 8 : 13} fill="transparent" />
+          {i === 0 ? (
+            <circle
+              data-start
+              cx={m.x}
+              cy={m.y}
+              r={reduced ? START_R : 0}
+              stroke={color}
+              strokeWidth={START_STROKE}
+              fill="transparent"
+            />
+          ) : (
+            <circle
+              data-checkpoint={i}
+              cx={m.x}
+              cy={m.y}
+              r={reduced ? checkpointR(m.scale) : 0}
+              fill={color}
+            />
+          )}
         </g>
       ))}
 
-      {/* You are here */}
+      {/* You are here, in its own colour */}
       <g transform={`translate(${trail.here.x} ${trail.here.y})`}>
+        <title>{`You are here: ${profile.current.company}, today`}</title>
+        <circle r="9" fill="transparent" />
         <circle
           data-here-ring
           r="3"
-          stroke={color}
+          stroke={HERE}
           strokeWidth="1"
           opacity="0"
         />
-        <g data-here style={{ ...popIn, transformOrigin: '50% 50%' }}>
-          <title>{`You are here: ${profile.current.company}, today`}</title>
-          <circle r="9" fill="transparent" />
-          <circle r="3.2" fill={color} />
-          <text
-            x="-5"
-            y="14"
-            textAnchor="end"
-            fill={color}
-            fontSize="9"
-            fontStyle="italic"
-          >
-            you are here
+        <circle data-here-dot r={reduced ? 3.6 : 0} fill={HERE} />
+      </g>
+
+      {/* Legend */}
+      <g fontSize="10" fontStyle="italic">
+        <g data-legend="here" style={{ opacity: hidden }}>
+          <circle cx="262" cy="352" r="3.6" fill={HERE} />
+          <text x="270" y="355.5" fill={color}>
+            Sitting here on my journey
+          </text>
+        </g>
+        <g data-legend="forward" style={{ opacity: hidden }}>
+          <circle cx="262" cy="367" r="3.6" fill={FORWARD} />
+          <text x="270" y="370.5" fill={color}>
+            Keep moving forward
           </text>
         </g>
       </g>
