@@ -8,12 +8,15 @@ import {
   SidebarPusher,
 } from 'semantic-ui-react'
 import { NavLink, To } from 'react-router-dom'
+import { SiteMode } from '../../features/site-mode'
 
 export type NavbarItem = {
   to: To
   label: string
   icon?: SemanticICONS
   enabled?: boolean
+  // Site modes this route appears in the nav for. Omit for all modes.
+  modes?: SiteMode[]
 }
 
 type SidebarProps = {

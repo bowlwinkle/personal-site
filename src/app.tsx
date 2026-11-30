@@ -32,16 +32,11 @@ function AppLayout({ children }: AppProps): ReactElement {
     }
   }, [location, navigate])
 
-  // Dynamically include Dashboard menu option if owner is authenticated
+  // The owner's /me page (private projects + dashboard) joins the nav after sign-in
   const navRoutes = useMemo(() => {
-    if (authState.isAuthenticated) {
-      const dashboardItem = { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' as const }
-      // Avoid duplicate entries if any
-      if (!routes.some((r) => r.to === '/dashboard')) {
-        return [...routes, dashboardItem]
-      }
-    }
-    return routes
+    if (!authState.isAuthenticated) return routes
+    const me = { to: '/me', label: 'Me', icon: 'lock' as const }
+    return [...routes, me]
   }, [authState.isAuthenticated])
 
   switch (config.nav.activeNav) {

@@ -17,7 +17,7 @@ type TechnicalSkillsProps = {
 function TechnicalSkills({ data, fullMark = 100 }: TechnicalSkillsProps) {
   return (
     <div className="radarChart">
-      <ResponsiveContainer width="100%" height="80%">
+      <ResponsiveContainer width="100%" height="100%">
         <RadarChart data={data}>
           <PolarGrid />
           <PolarAngleAxis dataKey="subject" />

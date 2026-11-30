@@ -69,7 +69,7 @@ const panes = [
           <List>
             {Object.values(Skill).map((skill) => {
               return (
-                <ListItem>
+                <ListItem key={skill}>
                   <ListContent>{skill}</ListContent>
                 </ListItem>
               )
@@ -89,7 +89,7 @@ function Skills() {
     <>
       <Grid columns={1} className="skillsContent">
         <Grid.Column>
-          <Header as="h3">How I see myself as a engineer</Header>
+          <Header as="h3">How I see myself as an engineer</Header>
         </Grid.Column>
         <Grid.Column>
           <p>
@@ -155,7 +155,7 @@ function Skills() {
                   <List>
                     {Object.values(Skill).map((skill) => {
                       return (
-                        <ListItem>
+                        <ListItem key={skill}>
                           <ListContent>{skill}</ListContent>
                         </ListItem>
                       )

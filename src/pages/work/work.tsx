@@ -1,69 +1,82 @@
-import './work.scss'
-import { Container, Tab } from 'semantic-ui-react'
+import { ReactNode } from 'react'
+import { Container } from 'semantic-ui-react'
 import { useSearchParams } from 'react-router-dom'
-import { generateTabParams } from '../helpers'
 import { Projects } from './projects'
-import { useMemo } from 'react'
+import { ExperienceList } from '../../components/experience-list'
+import { isLooking } from '../../features/site-mode'
+import { profile } from '../../data/profile'
 
-enum MENU {
-  PROJECTS = 'Projects',
-  RESUME = 'Resume',
-  TIMELINE = 'Timeline',
-}
+type Pane = { id: string; label: string; render: () => ReactNode }
 
-const panes = [
-  {
-    menuItem: MENU.PROJECTS,
-    render: () => (
-      <Tab.Pane attached={false}>
-        <Projects />
-      </Tab.Pane>
-    ),
-  },
-  {
-    menuItem: MENU.RESUME,
-    render: () => (
-      <Tab.Pane attached={false}>
-        <embed
-          src="./LucasGansbergResume.pdf"
-          width="100%"
-          height="1300px"
-          type="application/pdf"
-        />
-      </Tab.Pane>
-    ),
-  },
+const panes: Pane[] = [
+  { id: 'Experience', label: 'Experience', render: () => <ExperienceList /> },
+  { id: 'Projects', label: 'Projects', render: () => <Projects /> },
+  ...(isLooking
+    ? [
+        {
+          id: 'Resume',
+          label: 'Resume',
+          render: () => (
+            <div className="resumePane">
+              <a
+                className="btn btnGhost"
+                href={profile.links.resumePdf}
+                download
+              >
+                Download PDF
+              </a>
+              <embed
+                src={profile.links.resumePdf}
+                width="100%"
+                height="1300px"
+                type="application/pdf"
+              />
+            </div>
+          ),
+        },
+      ]
+    : []),
 ]
+
+const tabKey = 'tab'
 
 export function WorkHistory() {
   const [queryParams, setQueryParams] = useSearchParams()
-  const tabKey = 'tab'
-  const defaultActiveIndex = useMemo(() => {
-    if (!queryParams.get(tabKey)) {
-      setQueryParams(generateTabParams(tabKey, MENU.PROJECTS))
-      return 0
-    } else {
-      return panes.reduce((acc, pane, index) => {
-        if (pane.menuItem === queryParams.get(tabKey)) {
-          return index
-        }
-        return acc
-      }, 0)
-    }
-  }, [queryParams, setQueryParams, tabKey])
+  const active =
+    panes.find((pane) => pane.id === queryParams.get(tabKey)) ?? panes[0]
 
   return (
     <Container className="workContent">
-      <Tab
-        defaultActiveIndex={defaultActiveIndex}
-        menu={{ fluid: true, tabular: true }}
-        panes={panes}
-        onTabChange={(e, data) => {
-          setQueryParams(
-            generateTabParams(tabKey, panes[Number(data.activeIndex)].menuItem)
-          )
-        }}
-      />
+      <header className="pageHeader">
+        <h1>Work</h1>
+        <p className="lede">
+          {isLooking
+            ? 'Where I have been, what I built there, and the resume to go with it.'
+            : 'Where I have been and some of what I built along the way.'}
+        </p>
+      </header>
+
+      <div className="tabBar" role="tablist">
+        {panes.map((pane) => (
+          <button
+            key={pane.id}
+            type="button"
+            role="tab"
+            id={`tab-${pane.id}`}
+            aria-selected={pane === active}
+            aria-controls="work-panel"
+            className={pane === active ? 'active' : ''}
+            onClick={() =>
+              setQueryParams({ [tabKey]: pane.id }, { replace: true })
+            }
+          >
+            {pane.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="work-panel" aria-labelledby={`tab-${active.id}`}>
+        {active.render()}
+      </div>
     </Container>
   )
 }

@@ -1,84 +1,133 @@
-import './home.scss'
-import { ReactNode } from 'react'
-import { Container, Grid, Header } from 'semantic-ui-react'
+import { NavLink } from 'react-router-dom'
+import { Icon } from 'semantic-ui-react'
 import { ContactInfo } from '../../components/contact'
-import { Map } from '../../components/animations/map'
+import { Journey } from '../../components/animations/journey'
 import { Media } from '../../components/media'
+import { ExperienceList } from '../../components/experience-list'
+import { ShowcaseGrid } from '../../components/showcase-card'
+import { careerStats, profile } from '../../data/profile'
+import { projects } from '../../data/projects'
+import { publicProjects } from '../../projects/registry'
+import { isLooking } from '../../features/site-mode'
 
-function HomeGrid({ children, ...props }: { children: ReactNode }) {
+function LookingIntro() {
+  const { total, ic, manager } = careerStats()
   return (
     <>
-      <Media at="mobile">
-        <Grid columns={1} relaxed centered {...props}>
-          {children}
-        </Grid>
-      </Media>
-      <Media greaterThan="mobile">
-        <Grid columns={2} relaxed centered {...props}>
-          {children}
-        </Grid>
-      </Media>
+      <span className="eyebrow">
+        <span className="liveDot" aria-hidden /> Open to new roles
+      </span>
+      <h1>{profile.name}</h1>
+      <p className="tagline">
+        Full stack engineer &amp; former engineering manager.
+      </p>
+      <p className="lede">
+        I love to build and fix things. I've spent {total} years building web
+        platforms and internal tools: {ic} as an engineer at Intel and Nike and{' '}
+        {manager} leading a team at Nike. Today I'm at {profile.current.company}{' '}
+        and open to what's next.
+      </p>
+      <div className="heroActions">
+        <NavLink className="btn btnPrimary" to={profile.links.resume}>
+          <Icon name="file alternate outline" /> View resume
+        </NavLink>
+        <a className="btn btnGhost" href={profile.links.email}>
+          <Icon name="mail outline" /> Get in touch
+        </a>
+      </div>
     </>
+  )
+}
+
+function EmployedIntro() {
+  return (
+    <>
+      <span className="eyebrow">
+        <span className="liveDot" aria-hidden /> Currently at{' '}
+        {profile.current.company}
+      </span>
+      <h1>{profile.name}</h1>
+      <p className="tagline">I love to build and fix things.</p>
+      <p className="lede">
+        Lead software engineer, dad, skier, and shop tinkerer in{' '}
+        {profile.location}.
+        This is where I keep the things I've built and the stuff I think is
+        cool.
+      </p>
+      <div className="heroActions">
+        <NavLink className="btn btnPrimary" to="/showcase">
+          <Icon name="star outline" /> See what I'm into
+        </NavLink>
+        <NavLink className="btn btnGhost" to="/about">
+          <Icon name="user outline" /> About me
+        </NavLink>
+      </div>
+    </>
+  )
+}
+
+function Stats() {
+  const { total, ic, manager } = careerStats()
+  const stats = [
+    { value: total, label: 'Years in tech' },
+    { value: ic, label: 'Years as an engineer' },
+    { value: manager, label: 'Years managing' },
+    { value: projects.length, label: 'Shipped projects' },
+  ]
+  return (
+    <dl className="statRow">
+      {stats.map(({ value, label }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
 export function Home() {
   return (
-    <>
-      <Container className="home">
-        <HomeGrid>
-          <Grid.Row centered>
-            <Grid.Column>
-              <Grid className="homeDetails">
-                <Grid.Row>
-                  <Header as="h1">Lucas Gansberg</Header>
-                </Grid.Row>
-                <Grid.Row>
-                  <Header as="h3">FULL STACK DEVELOPER</Header>
-                </Grid.Row>
-                <Grid.Row>
-                  <p>I love to build and fix things</p>
-                </Grid.Row>
-                <Grid.Row>
-                  <p>
-                    I am in a new chapter of my life raising a beautiful
-                    daughter and trying to make it in a town I love.
-                  </p>
-                </Grid.Row>
-                <Grid.Row>
-                  <p>
-                    I am not sure where I'm going to end up, but I know it's
-                    going to be something I love. I am exploring the life I
-                    have, as I live it.
-                  </p>
-                </Grid.Row>
-                <Grid.Row>
-                  <p>
-                    Take a look around and see what I have been up to. Maybe our
-                    paths will cross.
-                  </p>
-                </Grid.Row>
-                <Grid.Row>
-                  <ContactInfo />
-                </Grid.Row>
-              </Grid>
-            </Grid.Column>
-            <Grid.Column only="computer">
-              <div
-                style={{
-                  margin: 'auto',
-                  width: '100%',
-                  display: 'flex',
-                  justifyContent: 'center',
-                }}
-              >
-                <Map />
-              </div>
-            </Grid.Column>
-          </Grid.Row>
-        </HomeGrid>
-      </Container>
-    </>
+    <div className="home">
+      <section className="hero">
+        <div className="heroText">
+          {isLooking ? <LookingIntro /> : <EmployedIntro />}
+          <ContactInfo />
+        </div>
+        <Media greaterThanOrEqual="tablet" className="heroArt">
+          <Journey />
+        </Media>
+      </section>
+
+      {isLooking ? (
+        <>
+          <Stats />
+          <section className="homeSection">
+            <div className="sectionHeader">
+              <h2>Where I've worked</h2>
+              <NavLink to="/work">
+                Full experience <Icon name="arrow right" />
+              </NavLink>
+            </div>
+            <ExperienceList compact />
+          </section>
+        </>
+      ) : (
+        <section className="homeSection">
+          <div className="sectionHeader">
+            <h2>Things I think are cool</h2>
+            {publicProjects.length > 3 && (
+              <NavLink to="/showcase">
+                See all {publicProjects.length} <Icon name="arrow right" />
+              </NavLink>
+            )}
+          </div>
+          <ShowcaseGrid
+            projects={publicProjects.slice(0, 3)}
+            basePath="/projects"
+          />
+        </section>
+      )}
+    </div>
   )
 }
-

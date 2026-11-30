@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import anime from 'animejs'
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store/store'
@@ -39,10 +39,17 @@ export function Map({ primaryColor = '#242539' }: { primaryColor?: string }) {
   }
 
   const themeColor = getThemeColor()
+  const svgRef = useRef<SVGSVGElement>(null)
 
   useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    // Scope every target to this SVG so the animation doesn't depend on
+    // the surrounding page markup
+    const $ = (selector: string) => svg.querySelectorAll(selector)
+
     // Reset mountains when theme changes
-    anime.set('.ui .container svg #mountain', { opacity: 0 })
+    anime.set($('#mountain'), { opacity: 0 })
 
     const timeline = anime.timeline({
       easing: 'easeInOutSine',
@@ -50,7 +57,7 @@ export function Map({ primaryColor = '#242539' }: { primaryColor?: string }) {
     })
 
     timeline.add({
-      targets: '.ui .container svg circle',
+      targets: $('circle'),
       r: [0, 22.5],
       duration: LG_DURATION,
       easing: 'easeOutBounce',
@@ -58,38 +65,41 @@ export function Map({ primaryColor = '#242539' }: { primaryColor?: string }) {
     })
 
     timeline.add({
-      targets: '.ui .container svg #maskPath1',
+      targets: $('#maskPath1'),
       strokeDashoffset: [anime.setDashoffset, 0],
       duration: MED_DURATION,
     })
 
     timeline.add({
-      targets: '.ui .container svg #mountain',
+      targets: $('#mountain'),
       opacity: 1,
       duration: MED_DURATION,
     })
 
     timeline.add({
-      targets: '.ui .container svg #maskPath2',
+      targets: $('#maskPath2'),
       strokeDashoffset: [anime.setDashoffset, 0],
       duration: MED_DURATION,
     })
 
     timeline.add({
-      targets: '#cross1',
+      targets: $('#cross1'),
       strokeDashoffset: [anime.setDashoffset, 0],
       duration: SM_DURATION,
     })
 
     timeline.add({
-      targets: '#cross2',
+      targets: $('#cross2'),
       strokeDashoffset: [anime.setDashoffset, 0],
       duration: SM_DURATION,
     })
+
+    return () => timeline.pause()
   }, [currentTheme])
 
   return (
     <svg
+      ref={svgRef}
       width="320"
       height="555"
       viewBox="0 0 320 555"

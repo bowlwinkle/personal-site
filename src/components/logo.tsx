@@ -1,4 +1,4 @@
-import anime from 'animejs/lib/anime.es'
+import anime from 'animejs'
 import LGPNG from '../assets/lg.svg'
 import { Image, ImageProps } from 'semantic-ui-react'
 import { useEffect } from 'react'

@@ -11,7 +11,7 @@
   .lineChart,
   .radarChart {
     width: 100%;
-    height: 750px;
+    height: 600px;
 
     @media only screen and (max-width: 600px) {
       height: 300px;
@@ -120,7 +120,7 @@
   }
 }
 
-#root.monokaMode .skills {
+#root.monokaiMode .skills {
   .ui.message {
     color: $monokaBgSkills;
   }
