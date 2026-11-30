@@ -1,8 +1,9 @@
-import { Sidebar, Menu, Segment, Container, Icon } from 'semantic-ui-react'
+import { Sidebar, Menu, Container, Icon } from 'semantic-ui-react'
 import { Media } from '../media'
 import { Key, ReactNode, useMemo, useState } from 'react'
 import { NavbarItem } from './sidebar'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
+import { LGSVG } from '../logo'
 import { ThemeSelector } from '../theme-selector'
 
 type MobileContainerProps = {
@@ -12,6 +13,7 @@ type MobileContainerProps = {
 
 export function MobileContainer({ children, routes }: MobileContainerProps) {
   const [sideBarOpen, toggleSidebar] = useState(false)
+  const path = useLocation().pathname.replace('/', '')
 
   const menuItems = useMemo(
     () =>
@@ -30,7 +32,7 @@ export function MobileContainer({ children, routes }: MobileContainerProps) {
 
   return (
     <Media at="mobile" style={{ position: 'relative' }}>
-      <Sidebar.Pushable style={{ height: '100vh' }}>
+      <Sidebar.Pushable style={{ minHeight: '100vh' }}>
         <Sidebar
           id="nav"
           as={Menu}
@@ -47,20 +49,19 @@ export function MobileContainer({ children, routes }: MobileContainerProps) {
         </Sidebar>
 
         <Sidebar.Pusher dimmed={sideBarOpen}>
-          <Segment
-            inverted
-            textAlign="center"
-            style={{ padding: '1em 0em' }}
-            vertical
-          >
-            <Container>
-              <Menu inverted pointing secondary size="large">
-                <Menu.Item onClick={() => toggleSidebar(true)}>
-                  <Icon name="sidebar" />
-                </Menu.Item>
-              </Menu>
-            </Container>
-          </Segment>
+          <header className="mobileHeader">
+            <NavLink to="/" aria-label="Home" className="logoPNG">
+              <LGSVG className={path} />
+            </NavLink>
+            <button
+              type="button"
+              className="menuToggle"
+              aria-label="Open menu"
+              onClick={() => toggleSidebar(true)}
+            >
+              <Icon name="sidebar" size="large" />
+            </button>
+          </header>
           <Container className="mobileContainer fadeIn">
             <div className="pageContent">{children}</div>
           </Container>

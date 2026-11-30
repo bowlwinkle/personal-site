@@ -1,9 +1,8 @@
-import { ReactElement, ReactNode, useMemo, Key } from 'react'
-import { Media } from '../media'
-import { useInView } from 'react-intersection-observer'
-import { Menu, Container, Segment } from 'semantic-ui-react'
-import { NavbarItem } from './sidebar'
+import { ReactElement, ReactNode } from 'react'
+import { Container } from 'semantic-ui-react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { Media } from '../media'
+import { NavbarItem } from './sidebar'
 import { LGSVG } from '../logo'
 import { ThemeSelector } from '../theme-selector'
 
@@ -16,50 +15,25 @@ export function DesktopContainer({
   routes,
   children,
 }: DesktopContainerProps): ReactElement {
-  const location = useLocation()
-  const path = location.pathname.replace('/', '')
-
-  // Leveraging the inView hook to show new navbar when scrolling past
-  const { ref, inView } = useInView({
-    /* Optional options */
-    threshold: 0,
-  })
-
-  const menuItems = useMemo(
-    () =>
-      routes.map((route: NavbarItem) => (
-        <Menu.Item as={NavLink} to={route.to} key={route.to as Key}>
-          {route.label}
-        </Menu.Item>
-      )),
-    routes
-  )
+  const path = useLocation().pathname.replace('/', '')
 
   return (
-    <Media greaterThan="mobile" style={{ position: 'relative' }}>
-      <div ref={ref}>
-        <Segment id="nav" vertical className="desktopContainer">
-          <Menu
-            fixed={inView ? undefined : 'top'} // This enables the menu to stick
-            inverted={!inView}
-            pointing={inView}
-            secondary={inView}
-            size="large"
-          >
-            <Container>
-              <Menu.Item position="left" className="logoPNG">
-                <NavLink to="/">
-                  <LGSVG className={path} />
-                </NavLink>
-              </Menu.Item>
-              {menuItems}
-              <Menu.Item position="right">
-                <ThemeSelector />
-              </Menu.Item>
-            </Container>
-          </Menu>
-        </Segment>
-      </div>
+    <Media greaterThan="mobile">
+      <header id="nav" className="desktopNav">
+        <Container className="desktopNavInner">
+          <NavLink to="/" className="logoPNG" aria-label="Home">
+            <LGSVG className={path} />
+          </NavLink>
+          <nav className="navLinks">
+            {routes.map((route) => (
+              <NavLink key={String(route.to)} to={route.to} end={route.to === '/'}>
+                {route.label}
+              </NavLink>
+            ))}
+          </nav>
+          <ThemeSelector />
+        </Container>
+      </header>
       <Container className="fadeIn">
         <div className="pageContent">{children}</div>
       </Container>

@@ -1,38 +1,37 @@
 import { NavLink } from 'react-router-dom'
-
-const joinedIndustry = '2011-06-18T00:00:00'
-const engManagerBeginning = '2021-03-15T00:00:00'
-
-function getYears(specificDate: Date) {
-  const calculatedDifference =
-    new Date().getTime() - new Date(specificDate).getTime()
-  return Math.abs(new Date(calculatedDifference).getUTCFullYear() - 1970)
-}
+import { isLooking } from '../features/site-mode'
+import { careerStats, profile } from './profile'
 
 export function AboutContent() {
-  const totalWorkExp = getYears(new Date(joinedIndustry))
-  const engManagerWorkExp = getYears(new Date(engManagerBeginning))
-  const sweWorkExp = totalWorkExp - engManagerWorkExp
+  const { total, ic, manager } = careerStats()
   return (
     <>
       <p>
-        I'm Lucas and I've been in the tech industry for <b>{totalWorkExp}</b>{' '}
-        years and counting. I've been an individual contributor for{' '}
-        <b>{sweWorkExp}</b> and was an engineering manager for{' '}
-        <b>{engManagerWorkExp}</b>. I do not have any external projects but
-        checkout my <NavLink to="/work?tab=Resume">resume</NavLink>,{' '}
-        <NavLink to="/skills">skills</NavLink>, and a little bit about me!
+        I'm Lucas and I've been in the tech industry for <b>{total}</b> years
+        and counting: <b>{ic}</b> as an individual contributor and <b>{manager}</b>{' '}
+        as an engineering manager, at Intel and Nike. These days I'm building
+        at <b>{profile.current.company}</b>.
       </p>
+      {isLooking ? (
+        <p>
+          Check out my <NavLink to="/work?tab=Resume">resume</NavLink>, my{' '}
+          <NavLink to="/skills">skills</NavLink>, and a little bit about me!
+        </p>
+      ) : (
+        <p>
+          This site is where I share the things I've built and the stuff I
+          think is cool. Take a look at the{' '}
+          <NavLink to="/showcase">showcase</NavLink>.
+        </p>
+      )}
       <p>
         During the summer of 2023, my daughter was born! I finally see what
         every parent has told me before... yada yada yada, <b>"you'll see"</b>.
         I see and love her so much!
       </p>
       <p>
-        My family and I are gearing up for our next big adventure—yes, we're
-        moving again (can you believe it?)! A new opportunity has come our way,
-        and we're seizing it with excitement and determination. Central Oregon,
-        here we come!
+        After plenty of moves, my family and I made it to Central Oregon, where
+        I joined {profile.current.company}.
       </p>
       <p>
         Born in southern Oregon, attended Oregon Institute of Technology,

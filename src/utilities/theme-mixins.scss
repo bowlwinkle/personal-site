@@ -1,37 +1,45 @@
 // Theme mixin for comprehensive UI component styling
+@function readable-accent($bg, $accent) {
+  @if lightness($bg) < 50% and lightness($accent) < 60% {
+    @return mix(#fff, $accent, 45%);
+  }
+  @return $accent;
+}
+
 @mixin theme-components($bg, $text, $accent) {
-  // All borders and dividers
-  .ui.divider,
-  hr,
-  .ui.segment,
-  .ui.message,
-  .ui.menu,
-  .ui.table {
-    border-color: rgba($text, 0.2) !important;
+  // CSS variables so components can style themselves once for every theme
+  --bg: #{$bg};
+  --text: #{$text};
+  --accent: #{$accent};
+  --accent-text: #{readable-accent($bg, $accent)};
+  --on-accent: #{if(lightness($accent) > 62%, #111, #fff)};
+  --surface: #{mix($text, $bg, 4%)};
+  --surface-strong: #{mix($text, $bg, 9%)};
+  --border: #{rgba($text, 0.14)};
+  --muted: #{rgba($text, 0.68)};
+  --shadow: #{if(lightness($bg) > 50%, '0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06)', '0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25)')};
+
+  // Every selector below is wrapped in :where() so the rule's specificity is
+  // just `#root.xMode`. That still beats Semantic UI's class-only rules, but
+  // any component style loaded later (e.g. styles/site.scss) can override it
+  // without !important.
+
+  :where(.ui.divider, hr, .ui.segment, .ui.message, .ui.menu, .ui.table) {
+    border-color: rgba($text, 0.2);
   }
 
-  // HR tags specifically
-  hr {
+  :where(hr) {
     background-color: rgba($text, 0.2);
     border: none;
     height: 1px;
   }
 
-  // All containers should use main background
-  .fresnel-container,
-  .container,
-  .ui.container,
-  .ui.segment,
-  .ui.message {
-    background-color: $bg !important;
+  :where(.fresnel-container, .container, .ui.container, .ui.segment) {
+    background-color: $bg;
     color: $text;
   }
 
-  // Inputs and form elements
-  .ui.input input,
-  .ui.search input,
-  .ui.form input,
-  .ui.form textarea {
+  :where(.ui.input input, .ui.search input, .ui.form input, .ui.form textarea) {
     background: lighten($bg, 3%);
     color: $text;
     border-color: rgba($text, 0.3);
@@ -45,8 +53,7 @@
     }
   }
 
-  // Buttons
-  .ui.button {
+  :where(.ui.button) {
     background: lighten($bg, 8%);
     color: $text;
     border-color: rgba($text, 0.3);
@@ -55,7 +62,7 @@
       background: lighten($bg, 12%);
     }
 
-    &.primary {
+    &:where(.primary) {
       background: $accent;
       color: $bg;
     }
@@ -66,122 +73,103 @@
     }
   }
 
-  // Labels
-  .ui.label {
+  :where(.ui.label) {
     background: lighten($bg, 10%);
     color: $text;
     border-color: rgba($text, 0.3);
 
-    &.basic {
+    &:where(.basic) {
       background: transparent;
       border-color: rgba($text, 0.4);
     }
   }
 
-  // Messages - slight variation for visibility
-  .ui.message {
+  // Messages: slight variation for visibility
+  :where(.ui.message) {
     background: lighten($bg, 2%);
     color: $text;
     border-color: rgba($text, 0.2);
   }
 
-  // Segments - same as main background
-  .ui.segment {
+  :where(.ui.segment) {
     background: $bg;
     color: $text;
     border-color: rgba($text, 0.2);
   }
 
-  // Statistics
-  .ui.statistic .value,
-  .ui.statistic .label {
+  :where(.ui.statistic .value, .ui.statistic .label) {
     color: $text;
   }
 
-  // Search
-  .ui.search .results {
+  :where(.ui.search .results) {
     background: lighten($bg, 5%);
     border-color: rgba($text, 0.3);
+  }
 
-    .result {
-      color: $text;
-      border-color: rgba($text, 0.1);
+  :where(.ui.search .results .result) {
+    color: $text;
+    border-color: rgba($text, 0.1);
 
-      &:hover {
-        background: rgba($accent, 0.1);
-      }
+    &:hover {
+      background: rgba($accent, 0.1);
     }
   }
 
-  // Menus - use main background
-  .ui.menu {
+  :where(.ui.menu) {
     background: $bg;
+  }
 
-    .item {
+  :where(.ui.menu .item) {
+    color: $text;
+
+    &:hover {
+      background: rgba($text, 0.1);
+    }
+
+    &:where(.active) {
+      background: rgba($accent, 0.2);
       color: $text;
-
-      &:hover {
-        background: rgba($text, 0.1);
-      }
-
-      &.active {
-        background: rgba($accent, 0.2);
-        color: $text;
-      }
     }
   }
 
-  // Modals and popups - use main background
-  .ui.modal,
-  .ui.popup {
+  :where(.ui.modal, .ui.popup) {
     background: $bg;
     color: $text;
     border-color: rgba($text, 0.2);
   }
 
-  // Progress bars
-  .ui.progress {
+  :where(.ui.progress) {
     background: rgba($text, 0.1);
-
-    .bar {
-      background: $accent;
-    }
   }
 
-  // Loaders
-  .ui.loader {
+  :where(.ui.progress .bar) {
+    background: $accent;
+  }
+
+  :where(.ui.loader) {
     border-color: rgba($text, 0.2);
     border-top-color: $accent;
   }
 
-  // Cards - use main background
-  .ui.card {
+  :where(.ui.card) {
     background: $bg;
     color: $text;
     border-color: rgba($text, 0.2);
   }
 
-  // All text elements
-  p,
-  span,
-  div,
-  li,
-  td,
-  th {
+  :where(p, span, div, li, td, th) {
     color: $text;
   }
 
-  // Links
-  a {
-    color: $accent;
+  :where(a) {
+    color: readable-accent($bg, $accent);
 
     &:hover {
-      color: lighten($accent, 10%);
+      color: lighten(readable-accent($bg, $accent), 10%);
     }
   }
 
-  // SVG elements
-  svg {
+  :where(svg) {
     fill: $text;
     stroke: $text;
   }

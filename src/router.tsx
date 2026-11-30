@@ -10,12 +10,21 @@ import { config } from './config'
 import { WorkHistory } from './pages/work/work'
 import { NotFound } from './components/404'
 import { DashboardPage } from './pages/dashboard/dashboard'
+import { Showcase } from './pages/showcase/showcase'
+import { SiteMode, siteMode } from './features/site-mode'
+import { PublicProject } from './pages/projects/project'
+import { MePage } from './pages/me/me'
 
 const routeDefinitions = [
   {
     to: '/',
     label: 'Home',
     icon: 'home',
+  },
+  {
+    to: '/showcase',
+    label: 'Showcase',
+    icon: 'star',
   },
   {
     to: '/work',
@@ -27,6 +36,7 @@ const routeDefinitions = [
     to: '/skills',
     label: 'Skills',
     icon: 'sliders',
+    modes: [SiteMode.Looking],
   },
   {
     to: '/about',
@@ -41,8 +51,12 @@ const routeDefinitions = [
   },
 ] as NavbarItem[]
 
+// Every page stays reachable by URL in both modes; the mode only decides
+// what shows up in the nav.
 export const routes = routeDefinitions.filter(
-  (route) => route.enabled !== false || config.nav.showAllRoutes
+  (route) =>
+    (route.enabled !== false || config.nav.showAllRoutes) &&
+    (!route.modes || route.modes.includes(siteMode))
 )
 
 const childrenRoutes = (prefix = '') => [
@@ -61,6 +75,42 @@ const childrenRoutes = (prefix = '') => [
       <>
         <title>LG - Skills</title>
         <Skills />
+      </>
+    ),
+  },
+  {
+    path: `${prefix}/showcase`,
+    element: (
+      <>
+        <title>LG - Showcase</title>
+        <Showcase />
+      </>
+    ),
+  },
+  {
+    path: `${prefix}/projects/:slug`,
+    element: (
+      <>
+        <title>LG - Project</title>
+        <PublicProject />
+      </>
+    ),
+  },
+  {
+    path: `${prefix}/me`,
+    element: (
+      <>
+        <title>LG - Me</title>
+        <MePage />
+      </>
+    ),
+  },
+  {
+    path: `${prefix}/me/:slug`,
+    element: (
+      <>
+        <title>LG - Me</title>
+        <MePage />
       </>
     ),
   },

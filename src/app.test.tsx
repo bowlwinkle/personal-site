@@ -1,8 +1,16 @@
 import { render, screen } from '@testing-library/react'
-import App from './app'
+import { Provider } from 'react-redux'
+import { RouterProvider } from 'react-router-dom'
+import { router } from './router'
+import { store } from './store/store'
 
-test('renders learn react link', () => {
-  render(<App />)
-  const linkElement = screen.getByText(/Lucas Gansberg/i)
-  expect(linkElement).toBeInTheDocument()
+test('renders the home page', async () => {
+  render(
+    <Provider store={store}>
+      <RouterProvider router={router} />
+    </Provider>
+  )
+  expect(
+    (await screen.findAllByRole('heading', { name: /Lucas Gansberg/i })).length
+  ).toBeGreaterThan(0)
 })

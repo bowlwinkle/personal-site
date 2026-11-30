@@ -1,5 +1,4 @@
 // @import-normalize;
-@import url('https://fonts.googleapis.com/css?family=Ubuntu');
 @import './utilities/variables.scss';
 @import './utilities/theme-mixins.scss';
 
@@ -57,6 +56,12 @@
   color: $darkText;
   @include theme-components($darkBg, $darkText, $darkBgHome);
 
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: invert(0.9);
+  }
+
   .fresnel-container,
   .container,
   .segment,
@@ -113,13 +118,7 @@
     }
   }
 
-  .home svg {
-    filter: invert(0.9);
-  }
 
-  #nav > .ui .secondary .pointing .menu > .ui .container > .item .active {
-    border-bottom-color: $darkText !important;
-  }
 
   .item {
     color: $darkText;
@@ -146,7 +145,13 @@
 #root.githubMode {
   background-color: $githubBg;
   color: $githubText;
-  @include theme-components($githubBg, $githubText, $githubBgHome);
+  @include theme-components($githubBg, $githubText, #58a6ff);
+
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: invert(0.8) hue-rotate(180deg);
+  }
 
   .fresnel-container,
   .container,
@@ -194,9 +199,6 @@
     }
   }
 
-  .home svg {
-    filter: invert(0.8) hue-rotate(180deg);
-  }
 
   .item {
     color: $githubText;
@@ -224,6 +226,12 @@
   background-color: $discordBg;
   color: $discordText;
   @include theme-components($discordBg, $discordText, $discordBgHome);
+
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: invert(0.85) sepia(0.1) saturate(1.2);
+  }
 
   .fresnel-container,
   .container,
@@ -271,9 +279,6 @@
     }
   }
 
-  .home svg {
-    filter: invert(0.85) sepia(0.1) saturate(1.2);
-  }
 
   .item {
     color: $discordText;
@@ -301,6 +306,12 @@
   background-color: $notionBg;
   color: $notionText;
   @include theme-components($notionBg, $notionText, $notionBgHome);
+
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: invert(0.9) sepia(0.05);
+  }
 
   .fresnel-container,
   .container,
@@ -336,9 +347,6 @@
     }
   }
 
-  .home svg {
-    filter: invert(0.9) sepia(0.05);
-  }
 
   .item {
     color: $notionText;
@@ -379,6 +387,12 @@
   color: $draculaText;
   @include theme-components($draculaBg, $draculaText, $draculaBgHome);
 
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: hue-rotate(270deg) saturate(1.2);
+  }
+
   .fresnel-container,
   .container,
   .segment,
@@ -413,9 +427,6 @@
     }
   }
 
-  .home svg {
-    filter: hue-rotate(270deg) saturate(1.2);
-  }
 
   .item {
     color: $draculaText;
@@ -451,10 +462,16 @@
 }
 
 // Monokai Theme
-#root.monokaMode {
+#root.monokaiMode {
   background-color: $monokaBg;
   color: $monokaText;
   @include theme-components($monokaBg, $monokaText, $monokaBgHome);
+
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: hue-rotate(180deg) saturate(1.1);
+  }
 
   .fresnel-container,
   .container,
@@ -490,9 +507,6 @@
     }
   }
 
-  .home svg {
-    filter: hue-rotate(180deg) saturate(1.1);
-  }
 
   .item {
     color: $monokaText;
@@ -533,6 +547,12 @@
   color: $solarizedText;
   @include theme-components($solarizedBg, $solarizedText, $solarizedBgHome);
 
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: hue-rotate(200deg) saturate(0.8);
+  }
+
   .fresnel-container,
   .container,
   .segment,
@@ -567,9 +587,6 @@
     }
   }
 
-  .home svg {
-    filter: hue-rotate(200deg) saturate(0.8);
-  }
 
   .item {
     color: $solarizedText;
@@ -610,6 +627,12 @@
   color: $nordText;
   @include theme-components($nordBg, $nordText, $nordBgHome);
 
+  // Home map art colors for this theme
+  .home svg,
+  .trailMapStage svg {
+    filter: hue-rotate(210deg) saturate(0.9);
+  }
+
   .fresnel-container,
   .container,
   .segment,
@@ -644,9 +667,6 @@
     }
   }
 
-  .home svg {
-    filter: hue-rotate(210deg) saturate(0.9);
-  }
 
   .item {
     color: $nordText;
@@ -728,14 +748,6 @@
   }
 }
 
-.ubuntu {
-  font-family: 'Ubuntu', sans-serif !important;
-}
-
-.title {
-  font-size: 8vw !important;
-}
-
 .info {
   .greeting {
     font-size: 36pt;
@@ -746,19 +758,8 @@
   }
 }
 
-.desktopContainer {
-  .logoPNG {
-    padding-bottom: 12px !important;
-    padding-left: 0 !important;
-
-    svg {
-      width: 50px;
-    }
-  }
-}
-
 // Logo colors for each theme
-#root.lightMode .desktopContainer .logoPNG {
+#root.lightMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $lightBgSkills;
@@ -773,7 +774,7 @@
   }
 }
 
-#root.darkMode .desktopContainer .logoPNG {
+#root.darkMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $darkBgSkills;
@@ -788,7 +789,7 @@
   }
 }
 
-#root.githubMode .desktopContainer .logoPNG {
+#root.githubMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $githubBgSkills;
@@ -803,7 +804,7 @@
   }
 }
 
-#root.discordMode .desktopContainer .logoPNG {
+#root.discordMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $discordBgSkills;
@@ -818,7 +819,7 @@
   }
 }
 
-#root.notionMode .desktopContainer .logoPNG {
+#root.notionMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $notionBgSkills;
@@ -833,7 +834,7 @@
   }
 }
 
-#root.draculaMode .desktopContainer .logoPNG {
+#root.draculaMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $draculaBgSkills;
@@ -848,7 +849,7 @@
   }
 }
 
-#root.monokaMode .desktopContainer .logoPNG {
+#root.monokaiMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $monokaBgSkills;
@@ -863,7 +864,7 @@
   }
 }
 
-#root.solarizedMode .desktopContainer .logoPNG {
+#root.solarizedMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $solarizedBgSkills;
@@ -878,7 +879,7 @@
   }
 }
 
-#root.nordMode .desktopContainer .logoPNG {
+#root.nordMode .logoPNG {
   .skills #face,
   .skills #face2 {
     fill: $nordBgSkills;
@@ -986,7 +987,7 @@ body {
 }
 
 .fadeIn {
-  animation: fadeInAnimation ease 3s;
+  animation: fadeInAnimation ease 0.4s;
   animation-iteration-count: 1;
   animation-fill-mode: forwards;
 }
@@ -1039,3 +1040,5 @@ body {
     opacity: 1;
   }
 }
+
+@import './styles/site.scss';
