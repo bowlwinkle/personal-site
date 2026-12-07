@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import anime from 'animejs'
+import { useInView } from 'react-intersection-observer'
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store/store'
 import { profile } from '../../data/profile'
@@ -10,6 +11,7 @@ import {
   buildMountain,
   buildTrail,
 } from './journey-geometry'
+import { SkyStage, prefersReducedMotion } from './journey-sky'
 
 // "February 2025" -> 1 Feb 2025, in a form every browser parses
 function fromMonthYear(text: string) {
@@ -50,6 +52,10 @@ const LAYERS: Layer[] = [
 // the trail reaches "here"
 const NEAR_LAYERS = ['massif', 'front']
 const AHEAD_LAYERS = ['mid', 'dist']
+const VIEWBOX_ATTR = `${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.width} ${VIEWBOX.height}`
+
+const tabVisible = () =>
+  typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
 // Timing (ms), matched to the original Map
 const LOAD_DELAY = 500
@@ -102,10 +108,6 @@ function themeColorFor(theme: string, fallback: string) {
   }
 }
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
 // Per-plane fades: the distant planes lose their feet in the haze
 const LAYER_MASK: Partial<Record<Layer['id'], string>> = {
   dist: 'url(#journeyDistFade)',
@@ -114,8 +116,11 @@ const LAYER_MASK: Partial<Record<Layer['id'], string>> = {
 
 export function Journey({
   primaryColor = '#242539',
+  onStage,
 }: {
   primaryColor?: string
+  // Reports how far the intro has got, so the hero's sky can follow it
+  onStage?: (stage: SkyStage) => void
 }) {
   const currentTheme = useSelector(
     (state: RootState) => state.theme.currentTheme
@@ -128,10 +133,26 @@ export function Journey({
   const hidden = reduced ? 1 : 0
   // Ridgelines draw themselves in: pathLength 1, dash offset 1 -> 0
   const undrawn = reduced ? 0 : 1
+  const viewBox = VIEWBOX_ATTR
+
+  // The sky follows the intro: haze rolls in when the way ahead appears,
+  // the day-to-night time-lapse starts once everything is drawn
+  const onStageRef = useRef(onStage)
+  onStageRef.current = onStage
+  const loopsRef = useRef<anime.AnimeInstance[]>([])
+  const { ref: inViewRef, inView } = useInView()
+  const [tabShown, setTabShown] = useState(tabVisible)
+  useEffect(() => {
+    const onChange = () => setTabShown(tabVisible())
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [])
+  const active = inView && tabShown
 
   useEffect(() => {
     const svg = svgRef.current
     if (!svg || reduced) return
+    let alive = true
     const $ = (selector: string) => svg.querySelectorAll(selector)
     const loops: anime.AnimeInstance[] = []
     const timeline = anime.timeline({ easing: 'easeInOutSine' })
@@ -245,11 +266,16 @@ export function Journey({
       )
     t += CHECKPOINT
 
-    // 5. What lies ahead: the middle ridge and the distant peaks draw in out
-    // of the mist, then the way ahead picks its way up to the col
+    // 5. What lies ahead: clouds start flowing in, the middle ridge and the
+    // distant peaks draw in, then the way ahead picks its way up to the col
     const aheadStart = t
     timeline.add(
-      { targets: $('[data-mist-group]'), opacity: [0, 1], duration: 1600 },
+      {
+        targets: $('[data-legend="here"]'),
+        opacity: 1,
+        duration: 1,
+        begin: () => alive && onStageRef.current?.('ahead'),
+      },
       aheadStart
     )
     drawLayers(AHEAD_LAYERS)
@@ -287,6 +313,8 @@ export function Journey({
     )
 
     timeline.finished.then(() => {
+      if (!alive) return
+      onStageRef.current?.('cycle')
       loops.push(
         anime({
           targets: $('[data-here-ring]'),
@@ -295,376 +323,345 @@ export function Journey({
           duration: 1800,
           easing: 'easeOutSine',
           loop: true,
-        }),
-        anime({
-          targets: $('[data-mist]'),
-          translateX: (_el: unknown, i: number) => (i % 2 ? -12 : 12),
-          duration: 9000,
-          easing: 'easeInOutSine',
-          direction: 'alternate',
-          loop: true,
         })
       )
     })
+    loopsRef.current = loops
 
     return () => {
+      alive = false
       timeline.pause()
       loops.forEach((l) => l.pause())
     }
   }, [reduced, trail])
 
+  // Pause the endless loops while the art is offscreen or the tab hidden
+  useEffect(() => {
+    loopsRef.current.forEach((l) => (active ? l.play() : l.pause()))
+  }, [active])
+
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.width} ${VIEWBOX.height}`}
-      width="100%"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-      aria-label="A pen sketch of a trail winding up a mountain past career milestones, toward distant peaks in the mist"
-      // Reset fill/stroke here: the theme gives every svg a fill and stroke,
-      // which children would otherwise inherit
-      style={{
-        maxWidth: 460,
-        height: 'auto',
-        overflow: 'visible',
-        fill: 'none',
-        stroke: 'none',
-      }}
-    >
-      <defs>
-        {/* Wobbles every line a little, like ink on paper */}
-        <filter id="journeyPen" x="-5%" y="-5%" width="110%" height="110%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.045"
-            numOctaves={2}
-            seed={4}
+    <div ref={inViewRef} className="journeyArt">
+      <svg
+        ref={svgRef}
+        viewBox={viewBox}
+        width="100%"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        role="img"
+        aria-label="A pen sketch of a trail winding up a mountain past career milestones, toward distant peaks under drifting clouds"
+        // Reset fill/stroke here: the theme gives every svg a fill and stroke,
+        // which children would otherwise inherit
+        style={{
+          height: 'auto',
+          overflow: 'visible',
+          fill: 'none',
+          stroke: 'none',
+        }}
+      >
+        <defs>
+          {/* Wobbles every line a little, like ink on paper */}
+          <filter id="journeyPen" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.045"
+              numOctaves={2}
+              seed={4}
+            />
+            <feDisplacementMap in="SourceGraphic" scale="2.2" />
+          </filter>
+          {/* Softens the shading so it sits back behind the ridgelines */}
+          <filter
+            id="journeyShadeSoft"
+            x="-5%"
+            y="-5%"
+            width="110%"
+            height="110%"
+          >
+            <feGaussianBlur stdDeviation={SHADE_BLUR} />
+          </filter>
+          <radialGradient id="journeyGlow">
+            <stop offset="0" stopColor={FIRE} stopOpacity="0.4" />
+            <stop offset="1" stopColor={FIRE} stopOpacity="0" />
+          </radialGradient>
+
+          {/* Mountains dissolve into the ground instead of ending on a line */}
+          <FadeMask id="journeyGround" from={251} to={298} />
+          {/* Aerial perspective: farther planes are fainter and lose their feet */}
+          <FadeMask
+            id="journeyDistFade"
+            from={96}
+            to={206}
+            top={0.78}
+            mid={0.5}
           />
-          <feDisplacementMap in="SourceGraphic" scale="2.2" />
-        </filter>
-        {/* Softens the shading so it sits back behind the ridgelines */}
-        <filter
-          id="journeyShadeSoft"
-          x="-5%"
-          y="-5%"
-          width="110%"
-          height="110%"
-        >
-          <feGaussianBlur stdDeviation={SHADE_BLUR} />
-        </filter>
-        <filter
-          id="journeyMistBlur"
-          x="-50%"
-          y="-300%"
-          width="200%"
-          height="700%"
-        >
-          <feGaussianBlur stdDeviation="8" />
-        </filter>
-        <radialGradient id="journeyGlow">
-          <stop offset="0" stopColor={FIRE} stopOpacity="0.4" />
-          <stop offset="1" stopColor={FIRE} stopOpacity="0" />
-        </radialGradient>
+          <FadeMask id="journeyMidFade" from={186} to={250} top={0.9} />
 
-        {/* Mountains dissolve into the ground instead of ending on a line */}
-        <FadeMask id="journeyGround" from={251} to={298} />
-        {/* Aerial perspective: farther planes are fainter and lose their feet */}
-        <FadeMask
-          id="journeyDistFade"
-          from={96}
-          to={206}
-          top={0.78}
-          mid={0.5}
-        />
-        <FadeMask id="journeyMidFade" from={186} to={250} top={0.9} />
-
-        {/* Nearer planes hide the ones behind them. Done with masks rather
+          {/* Nearer planes hide the ones behind them. Done with masks rather
             than background fills, so the drawing stays pure linework on
             whatever the page colour is */}
-        {LAYERS.map((l, i) => (
-          <mask
-            key={l.id}
-            id={`journeyBehind-${l.id}`}
-            maskUnits="userSpaceOnUse"
-            x="-40"
-            y="0"
-            width="560"
-            height="420"
-          >
-            <rect x="-40" y="0" width="560" height="420" fill="white" />
-            {LAYERS.slice(i + 1).map((n) => (
-              <path key={n.id} d={n.body} fill="black" />
-            ))}
-          </mask>
-        ))}
-
-        {LAYERS.map((l) => (
-          <clipPath key={l.id} id={`journeyShade-${l.id}`}>
-            {l.shadeClip.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </clipPath>
-        ))}
-      </defs>
-
-      <g
-        filter="url(#journeyPen)"
-        stroke={color}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <g mask="url(#journeyGround)">
-          {LAYERS.map((l) => (
-            <g
+          {LAYERS.map((l, i) => (
+            <mask
               key={l.id}
-              data-layer={l.id}
-              mask={
-                l.id === 'front' ? undefined : `url(#journeyBehind-${l.id})`
-              }
+              id={`journeyBehind-${l.id}`}
+              maskUnits="userSpaceOnUse"
+              x="-40"
+              y="0"
+              width="560"
+              height="420"
             >
-              <g mask={LAYER_MASK[l.id]}>
-                <g
-                  data-shade
-                  clipPath={`url(#journeyShade-${l.id})`}
-                  filter="url(#journeyShadeSoft)"
-                  style={{ opacity: hidden }}
-                >
-                  {l.shade.map((s, i) => (
+              <rect x="-40" y="0" width="560" height="420" fill="white" />
+              {LAYERS.slice(i + 1).map((n) => (
+                <path key={n.id} d={n.body} fill="black" />
+              ))}
+            </mask>
+          ))}
+
+          {LAYERS.map((l) => (
+            <clipPath key={l.id} id={`journeyShade-${l.id}`}>
+              {l.shadeClip.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </clipPath>
+          ))}
+        </defs>
+
+        <g
+          filter="url(#journeyPen)"
+          stroke={color}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="journeyLandscape"
+        >
+          <g mask="url(#journeyGround)">
+            {LAYERS.map((l) => (
+              <g
+                key={l.id}
+                data-layer={l.id}
+                mask={
+                  l.id === 'front' ? undefined : `url(#journeyBehind-${l.id})`
+                }
+              >
+                <g mask={LAYER_MASK[l.id]}>
+                  <g
+                    data-shade
+                    clipPath={`url(#journeyShade-${l.id})`}
+                    filter="url(#journeyShadeSoft)"
+                    style={{ opacity: hidden }}
+                  >
+                    {l.shade.map((s, i) => (
+                      <path
+                        key={i}
+                        d={s.d}
+                        strokeWidth={s.width}
+                        strokeOpacity={s.opacity}
+                      />
+                    ))}
+                  </g>
+                  {l.ridges.map((r, i) => (
                     <path
                       key={i}
-                      d={s.d}
-                      strokeWidth={s.width}
-                      strokeOpacity={s.opacity}
+                      data-ridge
+                      d={r.d}
+                      strokeWidth={r.width}
+                      pathLength={1}
+                      strokeDasharray="1"
+                      style={{ strokeDashoffset: undrawn }}
+                    />
+                  ))}
+                  {l.echoes.map((r, i) => (
+                    <path
+                      key={i}
+                      data-echo
+                      d={r.d}
+                      strokeWidth={r.width}
+                      strokeOpacity={0.6}
+                      style={{ opacity: hidden }}
                     />
                   ))}
                 </g>
-                {l.ridges.map((r, i) => (
-                  <path
-                    key={i}
-                    data-ridge
-                    d={r.d}
-                    strokeWidth={r.width}
-                    pathLength={1}
-                    strokeDasharray="1"
-                    style={{ strokeDashoffset: undrawn }}
-                  />
-                ))}
-                {l.echoes.map((r, i) => (
-                  <path
-                    key={i}
-                    data-echo
-                    d={r.d}
-                    strokeWidth={r.width}
-                    strokeOpacity={0.6}
-                    style={{ opacity: hidden }}
-                  />
-                ))}
               </g>
-              {/* Mist hangs between the middle ridge and the distant peaks */}
-              {l.id === 'dist' && (
-                <g
-                  data-mist-group
-                  filter="url(#journeyMistBlur)"
-                  fill={FORWARD}
-                  stroke="none"
-                  style={{ opacity: hidden }}
-                >
-                  <ellipse
-                    data-mist
-                    cx="408"
-                    cy="152"
-                    rx="70"
-                    ry="7"
-                    opacity="0.16"
-                  />
-                  <ellipse
-                    data-mist
-                    cx="452"
-                    cy="124"
-                    rx="44"
-                    ry="6"
-                    opacity="0.12"
-                  />
-                  <ellipse
-                    data-mist
-                    cx="390"
-                    cy="192"
-                    rx="100"
-                    ry="9"
-                    opacity="0.22"
-                  />
-                </g>
-              )}
-            </g>
+            ))}
+          </g>
+
+          <path
+            data-ground
+            d={MOUNTAIN.ground}
+            strokeWidth="0.6"
+            strokeOpacity="0.38"
+            style={{ opacity: hidden }}
+          />
+        </g>
+
+        {/* The trail, getting smaller as it climbs away from the viewer */}
+        <g fill={color}>
+          {trail.dots.map((d, i) => (
+            <circle
+              key={i}
+              data-trail="dot"
+              cx={d.x}
+              cy={d.y}
+              r={d.r}
+              style={{ opacity: hidden }}
+            />
           ))}
         </g>
 
-        <path
-          data-ground
-          d={MOUNTAIN.ground}
-          strokeWidth="0.6"
-          strokeOpacity="0.38"
+        <g fill={FORWARD}>
+          {trail.unknownDots.map((d, i) => (
+            <circle
+              key={i}
+              data-unknown="dot"
+              cx={d.x}
+              cy={d.y}
+              r={d.r}
+              fillOpacity={d.opacity}
+              style={{ opacity: hidden }}
+            />
+          ))}
+        </g>
+        <text
+          data-unknown="mark"
+          x={trail.question.x}
+          y={trail.question.y}
+          fill={color}
+          fontSize="11"
+          fontStyle="italic"
+          fontFamily="Georgia, 'Times New Roman', serif"
+          opacity={0.55}
           style={{ opacity: hidden }}
-        />
-      </g>
+        >
+          ?
+        </text>
 
-      {/* The trail, getting smaller as it climbs away from the viewer */}
-      <g fill={color}>
-        {trail.dots.map((d, i) => (
-          <circle
-            key={i}
-            data-trail="dot"
-            cx={d.x}
-            cy={d.y}
-            r={d.r}
-            style={{ opacity: hidden }}
-          />
-        ))}
-      </g>
-
-      <g fill={FORWARD}>
-        {trail.unknownDots.map((d, i) => (
-          <circle
-            key={i}
-            data-unknown="dot"
-            cx={d.x}
-            cy={d.y}
-            r={d.r}
-            fillOpacity={d.opacity}
-            style={{ opacity: hidden }}
-          />
-        ))}
-      </g>
-      <text
-        data-unknown="mark"
-        x={trail.question.x}
-        y={trail.question.y}
-        fill={color}
-        fontSize="11"
-        fontStyle="italic"
-        fontFamily="Georgia, 'Times New Roman', serif"
-        opacity={0.55}
-        style={{ opacity: hidden }}
-      >
-        ?
-      </text>
-
-      {/* Camp right of the start: tent, with a small fire in front of it */}
-      <g
-        transform={`translate(${trail.milestones[0].x} ${trail.milestones[0].y})`}
-      >
+        {/* Camp right of the start: tent, with a small fire in front of it */}
         <g
-          data-camp
-          style={{
-            opacity: hidden,
-            transformBox: 'fill-box',
-            transformOrigin: '50% 100%',
-          }}
+          transform={`translate(${trail.milestones[0].x} ${trail.milestones[0].y})`}
         >
           <g
-            transform="translate(38 5)"
-            stroke={color}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            filter="url(#journeyPen)"
+            data-camp
+            style={{
+              opacity: hidden,
+              transformBox: 'fill-box',
+              transformOrigin: '50% 100%',
+            }}
           >
-            {/* Hatched shadow side of the tent (light from the left) */}
-            <path
-              d="M0 -20L13.5 0M0 -20L2 0M1 -18L11 -2M3 -16L9 -3M5 -13L8 -4"
-              strokeWidth="0.6"
-              strokeOpacity="0.8"
-            />
-            <path
-              d="M-15 .5L0 -20L14 0M0 -20L-3 .5M-19 .5H18M.5 -21L-1 -23M.5 -21L2 -23.5"
-              strokeWidth="1.4"
-            />
-          </g>
-          <g transform="translate(64 7)">
-            <circle r="20" cy="-6" fill="url(#journeyGlow)" />
-            <path
-              d="M-6.5 1L6 -2M-6 -2.2L6.5 1.2"
+            <g
+              transform="translate(38 5)"
               stroke={color}
-              strokeWidth="1.3"
               strokeLinecap="round"
-            />
-            <path
-              data-flame
-              d="M0 -14C4 -9 5 -4 3 -1C1.5 .6 -1.5 .6 -3 -1C-5 -4 -3.5 -9 0 -14Z"
-              fill={FIRE}
-              style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
-            />
-            <path
-              data-flame
-              d="M0 -8C2.2 -5.5 2.6 -3 1.4 -1C.6 -.2 -.6 -.2 -1.4 -1C-2.6 -3 -2 -5.5 0 -8Z"
-              fill={FIRE_CORE}
-              style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}
-            />
+              strokeLinejoin="round"
+              filter="url(#journeyPen)"
+            >
+              {/* Hatched shadow side of the tent (light from the left) */}
+              <path
+                d="M0 -20L13.5 0M0 -20L2 0M1 -18L11 -2M3 -16L9 -3M5 -13L8 -4"
+                strokeWidth="0.6"
+                strokeOpacity="0.8"
+              />
+              <path
+                d="M-15 .5L0 -20L14 0M0 -20L-3 .5M-19 .5H18M.5 -21L-1 -23M.5 -21L2 -23.5"
+                strokeWidth="1.4"
+              />
+            </g>
+            <g transform="translate(64 7)">
+              {/* Grows after dark: the fire becomes the night's light */}
+              <circle
+                r="20"
+                cy="-6"
+                fill="url(#journeyGlow)"
+                className="journeyFireGlow"
+              />
+              <path
+                d="M-6.5 1L6 -2M-6 -2.2L6.5 1.2"
+                stroke={color}
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+              <path
+                data-flame
+                d="M0 -14C4 -9 5 -4 3 -1C1.5 .6 -1.5 .6 -3 -1C-5 -4 -3.5 -9 0 -14Z"
+                fill={FIRE}
+                style={{
+                  transformBox: 'fill-box',
+                  transformOrigin: '50% 100%',
+                }}
+              />
+              <path
+                data-flame
+                d="M0 -8C2.2 -5.5 2.6 -3 1.4 -1C.6 -.2 -.6 -.2 -1.4 -1C-2.6 -3 -2 -5.5 0 -8Z"
+                fill={FIRE_CORE}
+                style={{
+                  transformBox: 'fill-box',
+                  transformOrigin: '50% 100%',
+                }}
+              />
+            </g>
           </g>
         </g>
-      </g>
 
-      {/* Start ring and checkpoints, spaced by days elapsed */}
-      {trail.milestones.map((m, i) => (
-        <g key={i}>
-          <title>{`${m.label}, ${monthYear(m.date)}`}</title>
-          <circle cx={m.x} cy={m.y} r={i ? 8 : 13} fill="transparent" />
-          {i === 0 ? (
-            <circle
-              data-start
-              cx={m.x}
-              cy={m.y}
-              r={reduced ? START_R : 0}
-              stroke={color}
-              strokeWidth={START_STROKE}
-              fill="transparent"
-            />
-          ) : (
-            <circle
-              data-checkpoint={i}
-              cx={m.x}
-              cy={m.y}
-              r={reduced ? checkpointR(m.scale) : 0}
-              fill={color}
-            />
-          )}
-        </g>
-      ))}
+        {/* Start ring and checkpoints, spaced by days elapsed */}
+        {trail.milestones.map((m, i) => (
+          <g key={i}>
+            <title>{`${m.label}, ${monthYear(m.date)}`}</title>
+            <circle cx={m.x} cy={m.y} r={i ? 8 : 13} fill="transparent" />
+            {i === 0 ? (
+              <circle
+                data-start
+                cx={m.x}
+                cy={m.y}
+                r={reduced ? START_R : 0}
+                stroke={color}
+                strokeWidth={START_STROKE}
+                fill="transparent"
+              />
+            ) : (
+              <circle
+                data-checkpoint={i}
+                cx={m.x}
+                cy={m.y}
+                r={reduced ? checkpointR(m.scale) : 0}
+                fill={color}
+              />
+            )}
+          </g>
+        ))}
 
-      {/* You are here, in its own colour */}
-      <g transform={`translate(${trail.here.x} ${trail.here.y})`}>
-        <title>{`You are here: ${profile.current.company}, today`}</title>
-        <circle r="9" fill="transparent" />
-        <circle
-          data-here-ring
-          r="3"
-          stroke={HERE}
-          strokeWidth="1"
-          opacity="0"
-        />
-        <circle data-here-dot r={reduced ? 3.8 : 0} fill={HERE} />
-      </g>
+        {/* You are here, in its own colour */}
+        <g transform={`translate(${trail.here.x} ${trail.here.y})`}>
+          <title>{`You are here: ${profile.current.company}, today`}</title>
+          <circle r="9" fill="transparent" />
+          <circle
+            data-here-ring
+            r="3"
+            stroke={HERE}
+            strokeWidth="1"
+            opacity="0"
+          />
+          <circle data-here-dot r={reduced ? 3.8 : 0} fill={HERE} />
+        </g>
 
-      {/* Legend */}
-      <g
-        fontSize="11"
-        fontStyle="italic"
-        fontFamily="Georgia, 'Times New Roman', serif"
-      >
-        <g data-legend="here" style={{ opacity: hidden }}>
-          <circle cx="300" cy="338" r="3.4" fill={HERE} />
-          <text x="310" y="341.5" fill={color}>
-            Sitting here on my journey
-          </text>
+        {/* Legend */}
+        <g
+          fontSize="11"
+          fontStyle="italic"
+          fontFamily="Georgia, 'Times New Roman', serif"
+        >
+          <g data-legend="here" style={{ opacity: hidden }}>
+            <circle cx="300" cy="338" r="3.4" fill={HERE} />
+            <text x="310" y="341.5" fill={color}>
+              Sitting here on my journey
+            </text>
+          </g>
+          <g data-legend="forward" style={{ opacity: hidden }}>
+            <circle cx="300" cy="356" r="3.4" fill={FORWARD} />
+            <text x="310" y="359.5" fill={color}>
+              Keep moving forward
+            </text>
+          </g>
         </g>
-        <g data-legend="forward" style={{ opacity: hidden }}>
-          <circle cx="300" cy="356" r="3.4" fill={FORWARD} />
-          <text x="310" y="359.5" fill={color}>
-            Keep moving forward
-          </text>
-        </g>
-      </g>
-    </svg>
+      </svg>
+    </div>
   )
 }
 

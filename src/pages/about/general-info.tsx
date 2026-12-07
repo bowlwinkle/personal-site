@@ -10,12 +10,15 @@ export function GeneralInfo() {
         <AboutContent />
         <ContactInfo />
       </div>
-      <img
-        src={cartoonImage}
-        alt="Lucas in the mountains"
-        className="cartoonPicture"
-        loading="lazy"
-      />
+      <figure className="aboutPhoto">
+        <img
+          src={cartoonImage}
+          alt="Lucas in the mountains"
+          className="cartoonPicture"
+          loading="lazy"
+        />
+        <figcaption>A-Basin, Colorado · 2024</figcaption>
+      </figure>
     </div>
   )
 }

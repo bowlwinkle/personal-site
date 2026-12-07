@@ -1,7 +1,13 @@
+import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Icon } from 'semantic-ui-react'
 import { ContactInfo } from '../../components/contact'
 import { Journey } from '../../components/animations/journey'
+import {
+  HeroSky,
+  SkyStage,
+  initialSkyStage,
+} from '../../components/animations/journey-sky'
 import { Media } from '../../components/media'
 import { ExperienceList } from '../../components/experience-list'
 import { ShowcaseGrid } from '../../components/showcase-card'
@@ -50,9 +56,8 @@ function EmployedIntro() {
       <p className="tagline">I love to build and fix things.</p>
       <p className="lede">
         Lead software engineer, dad, skier, and shop tinkerer in{' '}
-        {profile.location}.
-        This is where I keep the things I've built and the stuff I think is
-        cool.
+        {profile.location}. This is where I keep the things I've built and the
+        stuff I think is cool.
       </p>
       <div className="heroActions">
         <NavLink className="btn btnPrimary" to="/showcase">
@@ -87,15 +92,18 @@ function Stats() {
 }
 
 export function Home() {
+  // The haze across the hero follows the Journey intro
+  const [skyStage, setSkyStage] = useState<SkyStage>(initialSkyStage)
   return (
     <div className="home">
       <section className="hero">
+        <HeroSky stage={skyStage} />
         <div className="heroText">
           {isLooking ? <LookingIntro /> : <EmployedIntro />}
           <ContactInfo />
         </div>
         <Media greaterThanOrEqual="tablet" className="heroArt">
-          <Journey />
+          <Journey onStage={setSkyStage} />
         </Media>
       </section>
 
