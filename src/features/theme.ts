@@ -16,9 +16,12 @@ export interface ThemeState {
   currentTheme: ThemeName
 }
 
+// Used until a visitor picks a theme, and again after a reset
+export const DEFAULT_THEME: ThemeName = 'notion'
+
 const getInitialTheme = (): ThemeName => {
   const savedTheme = localStorage.getItem('theme')
-  return (savedTheme as ThemeName) || 'light'
+  return (savedTheme as ThemeName) || DEFAULT_THEME
 }
 
 const initialState: ThemeState = {
@@ -34,7 +37,7 @@ export const themeSlice = createSlice({
       localStorage.setItem('theme', action.payload)
     },
     reset: (state) => {
-      state.currentTheme = 'light'
+      state.currentTheme = DEFAULT_THEME
       localStorage.removeItem('theme')
     },
   },

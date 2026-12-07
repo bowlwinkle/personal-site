@@ -284,6 +284,24 @@ $maxWidth: 1120px;
     font-size: 1rem;
   }
 
+  // Haze drifting across the home hero (see .heroHazeBand)
+  @keyframes heroHazeDrift {
+    0% {
+      transform: translateX(-45%);
+      opacity: 0;
+    }
+    12% {
+      opacity: 1;
+    }
+    88% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateX(100%);
+      opacity: 0;
+    }
+  }
+
   // ---------- Home ----------
   .home {
     .hero {
@@ -324,6 +342,94 @@ $maxWidth: 1120px;
     .heroArt {
       display: flex;
       justify-content: center;
+      // The theme gives every .fresnel-container a solid background, which
+      // would show as a box against the haze
+      background: transparent;
+    }
+
+    // ---------- Journey art ----------
+    // --tl-night (0..1) is set on .hero by the time-lapse
+    .journeyArt {
+      width: 100%;
+      max-width: 460px;
+
+      > svg {
+        display: block;
+        width: 100%;
+      }
+    }
+
+    // After dark: the ink dims a touch and the fire glows
+    .journeyLandscape {
+      opacity: calc(1 - 0.22 * var(--tl-night, 0));
+    }
+
+    // ---------- Hero haze ----------
+    // Soft blurred bands drifting across the whole hero, in front of the
+    // content so they pass over the mountains (pointer-events: none keeps the
+    // buttons clickable). Colour is the theme's text colour at very low
+    // opacity: light haze on dark themes, grey haze on light ones.
+    .hero {
+      position: relative;
+
+      > :not(.heroHaze) {
+        position: relative;
+        z-index: 1;
+      }
+    }
+
+    .heroHaze {
+      position: absolute;
+      inset: -14% 0;
+      z-index: 2;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 4s ease;
+      // Fade out toward the sides so the haze never ends on a hard edge
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 14%,
+        #000 86%,
+        transparent
+      );
+
+      &.isIn {
+        opacity: calc(1 - 0.35 * var(--tl-night, 0));
+      }
+
+      &.isPaused .heroHazeBand {
+        animation-play-state: paused;
+      }
+    }
+
+    // Each band is as wide as the hero, so translating it by a percentage
+    // moves it a share of the hero's width: in from the left, out the right
+    .heroHazeBand {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      animation-name: heroHazeDrift;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+
+      .isStill & {
+        animation: none;
+        transform: translateX(var(--still-x, 0));
+      }
+    }
+
+    .heroHazePatch {
+      height: 100%;
+      border-radius: 50%;
+      background: var(--text);
+    }
+
+    .journeyFireGlow {
+      transform-box: fill-box;
+      transform-origin: center;
+      transform: scale(calc(1 + 0.8 * var(--tl-night, 0)));
     }
   }
 
@@ -705,10 +811,27 @@ $maxWidth: 1120px;
       line-height: 1.7;
     }
 
+    .aboutPhoto {
+      margin: 0;
+
+      // Handwritten-journal style, like the legend on the home art
+      figcaption {
+        margin-top: 0.6rem;
+        text-align: center;
+        font:
+          italic 0.95rem Georgia,
+          'Times New Roman',
+          serif;
+        color: var(--muted);
+      }
+    }
+
     .cartoonPicture {
+      display: block;
       width: 100%;
       border-radius: 20px;
       box-shadow: var(--shadow);
+      filter: sepia(0.95);
     }
   }
 }
