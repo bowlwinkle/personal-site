@@ -410,6 +410,28 @@ const FAR_RANGE = wobble(
   109
 )
 
+// Low ridge between the front ridge and the far massif. The trail into the
+// unknown walks along it, so its crest sits just under the dashed line.
+const HILL = wobble(
+  [
+    [279, 247],
+    [288, 238],
+    [298, 231],
+    [310, 225],
+    [322, 219],
+    [334, 213],
+    [344, 208],
+    [352, 205],
+    [358, 207],
+    [366, 214],
+    [374, 223],
+    [382, 234],
+    [390, 247],
+  ],
+  0.8,
+  111
+)
+
 export type Shade = {
   clip: string
   strokes: Stroke[]
@@ -632,13 +654,37 @@ export function buildMountain() {
     ]),
   }
 
+  const hill = {
+    ridge: polyline(HILL),
+    strokes: bundle(
+      // Light from the left: shade the far side of the knoll
+      streaks(HILL, {
+        seed: 71,
+        count: 9,
+        dir: [-0.2, 1],
+        span: [0.62, 1],
+        length: [8, 22],
+        width: [0.35, 0.7],
+        opacity: [0.6, 0.9],
+        jitter: 0.2,
+      })
+    ),
+  }
+
   // The front ridge's outline, used to hide the far massif behind it
   const frontSilhouette = polygon([
     ...[...FRONT_LEFT].reverse(),
     ...FRONT_RIGHT,
   ])
 
-  return { sections, shadowFace, deepShadow, farRange, frontSilhouette }
+  return {
+    sections,
+    shadowFace,
+    deepShadow,
+    farRange,
+    hill,
+    frontSilhouette,
+  }
 }
 
 // ---------- The trail ----------
@@ -684,10 +730,10 @@ const UNKNOWN_POINTS: Point[] = [
   [246, 218],
   [260, 221],
   [272, 234],
-  [292, 220],
-  [316, 209],
-  [345, 199],
-  [368, 188],
+  [290, 225],
+  [310, 216],
+  [330, 207],
+  [350, 199],
 ]
 const TRAIL_START = KNOWN_POINTS[0]
 const TRAIL = smooth(KNOWN_POINTS)

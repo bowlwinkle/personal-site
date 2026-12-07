@@ -203,7 +203,7 @@ export function Journey({
     timeline
       .add(
         {
-          targets: $('[data-unknown="range"]'),
+          targets: $('[data-unknown="range"], [data-unknown="hill"]'),
           opacity: [0, 1],
           duration: 1200,
         },
@@ -308,7 +308,13 @@ export function Journey({
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </linearGradient>
         <mask id="journeyShadeMask">
-          <rect width="400" height="500" fill="url(#journeyShadeFade)" />
+          <rect
+            x="-60"
+            y="0"
+            width="520"
+            height="500"
+            fill="url(#journeyShadeFade)"
+          />
         </mask>
         {/* Back-peak shadows: darkest under the ridge, fading downhill */}
         {MOUNTAIN.sections.map(
@@ -331,7 +337,8 @@ export function Journey({
                 </linearGradient>
                 <mask id={`journeyShadeMask-${id}`}>
                   <rect
-                    width="400"
+                    x="-60"
+                    width="520"
                     height="500"
                     fill={`url(#journeyShadeFade-${id})`}
                   />
@@ -353,15 +360,25 @@ export function Journey({
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </linearGradient>
         <mask id="journeyBehindFront">
-          <rect width="400" height="500" fill="white" />
+          <rect x="-60" y="0" width="520" height="500" fill="white" />
           <path d={MOUNTAIN.frontSilhouette} fill="black" />
         </mask>
         <mask id="journeyFarMask">
-          <rect width="400" height="500" fill="url(#journeyFarFade)" />
+          <rect
+            x="-60"
+            y="0"
+            width="520"
+            height="500"
+            fill="url(#journeyFarFade)"
+          />
           <path d={MOUNTAIN.frontSilhouette} fill="black" />
         </mask>
         <filter id="journeyHaze">
           <feGaussianBlur stdDeviation="0.6" />
+        </filter>
+        {/* Softens shading strokes so they read as pencil, not wire */}
+        <filter id="journeyInk" x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="0.4" />
         </filter>
         <filter
           id="journeyMistBlur"
@@ -424,12 +441,38 @@ export function Journey({
         </g>
       </g>
 
+      {/* The low ridge the trail into the unknown walks along */}
+      <g data-unknown="hill" style={{ opacity: hidden }}>
+        <g>
+          <path
+            d={MOUNTAIN.hill.ridge}
+            stroke={color}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <g filter="url(#journeyInk)">
+            {MOUNTAIN.hill.strokes.map((s, i) => (
+              <path
+                key={i}
+                d={s.d}
+                stroke={color}
+                strokeWidth={s.width}
+                strokeOpacity={s.opacity}
+                strokeLinecap="round"
+              />
+            ))}
+          </g>
+        </g>
+      </g>
+
       {/* The mountain: static linework, fading in a section at a time */}
       {MOUNTAIN.sections.map((s) => (
         <g key={s.id} data-section={s.id} style={{ opacity: hidden }}>
           {s.shade && (
             <g
               clipPath={`url(#journeyShade-${s.id})`}
+              filter="url(#journeyInk)"
               mask={`url(#journeyShadeMask-${s.id})`}
             >
               {s.shade.strokes.map((st, i) => (
@@ -444,16 +487,18 @@ export function Journey({
               ))}
             </g>
           )}
-          {s.strokes.map((st, i) => (
-            <path
-              key={i}
-              d={st.d}
-              stroke={color}
-              strokeWidth={st.width}
-              strokeOpacity={st.opacity}
-              strokeLinecap="round"
-            />
-          ))}
+          <g filter="url(#journeyInk)">
+            {s.strokes.map((st, i) => (
+              <path
+                key={i}
+                d={st.d}
+                stroke={color}
+                strokeWidth={st.width}
+                strokeOpacity={st.opacity}
+                strokeLinecap="round"
+              />
+            ))}
+          </g>
           {s.spurs.map((d) => (
             <path
               key={d}
@@ -478,6 +523,7 @@ export function Journey({
       ))}
       <g
         data-shade="face"
+        filter="url(#journeyInk)"
         clipPath="url(#journeyShadowFace)"
         mask="url(#journeyShadeMask)"
         style={{ opacity: hidden }}
@@ -495,6 +541,7 @@ export function Journey({
       </g>
       <g
         data-shade="deep"
+        filter="url(#journeyInk)"
         clipPath="url(#journeyDeepShadow)"
         mask="url(#journeyShadeMask)"
         style={{ opacity: hidden }}
@@ -563,7 +610,7 @@ export function Journey({
             transformOrigin: '50% 100%',
           }}
         >
-          <g transform="translate(34 -2)">
+          <g transform="translate(40 -2)">
             {/* Shadow side of the tent (light from the left) */}
             <path d="M0 -18L13 0H2Z" fill={color} fillOpacity="0.35" />
             <path
