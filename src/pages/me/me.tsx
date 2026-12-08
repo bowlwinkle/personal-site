@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Icon } from 'semantic-ui-react'
-import { useGoogleAuth } from '../../features/google_auth_context'
+import { SignInGate } from '../../components/sign-in-gate'
 
 // The private registry and every private project are behind this import.
 // It only runs once the owner is signed in, so signed-out visitors never
@@ -15,29 +14,11 @@ import { useGoogleAuth } from '../../features/google_auth_context'
 const MeArea = lazy(() => import('../../projects/private/me-area'))
 
 export function MePage() {
-  const { authState, login } = useGoogleAuth()
-
-  if (!authState.isAuthenticated) {
-    return (
-      <div className="signInGate">
-        <Icon name="lock" size="big" />
-        <h1>Private</h1>
-        <p className="muted">
-          {authState.isValidating ? 'Checking your sign-in…' : 'Sign in to continue.'}
-        </p>
-        {authState.error && <p className="gateError">{authState.error}</p>}
-        {!authState.isValidating && (
-          <button type="button" className="btn btnPrimary" onClick={login}>
-            <Icon name="google" /> Sign in with Google
-          </button>
-        )}
-      </div>
-    )
-  }
-
   return (
-    <Suspense fallback={<p className="muted">Loading…</p>}>
-      <MeArea />
-    </Suspense>
+    <SignInGate>
+      <Suspense fallback={<p className="muted">Loading…</p>}>
+        <MeArea />
+      </Suspense>
+    </SignInGate>
   )
 }

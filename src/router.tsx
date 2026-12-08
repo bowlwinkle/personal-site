@@ -14,6 +14,7 @@ import { Showcase } from './pages/showcase/showcase'
 import { SiteMode, siteMode } from './features/site-mode'
 import { PublicProject } from './pages/projects/project'
 import { MePage } from './pages/me/me'
+import { HuntRoute } from './hunt'
 
 const routeDefinitions = [
   {
@@ -153,6 +154,16 @@ const childrenRoutes = (prefix = '') => [
 ]
 
 export const router = createBrowserRouter([
+  // The private hunting map is full screen, outside the site layout
+  {
+    path: '/hunt',
+    element: (
+      <>
+        <title>Ridgeline</title>
+        <HuntRoute />
+      </>
+    ),
+  },
   {
     path: '*',
     element: (
