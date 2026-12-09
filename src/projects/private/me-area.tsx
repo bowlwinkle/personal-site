@@ -37,6 +37,9 @@ export default function MeArea() {
         </p>
         <NavLink className="btn btnGhost" to="/dashboard">
           <Icon name="dashboard" /> Dashboard
+        </NavLink>{' '}
+        <NavLink className="btn btnGhost" to="/hunt">
+          <Icon name="map outline" /> Hunting map
         </NavLink>
       </header>
 

@@ -10,12 +10,16 @@
     "@testing-library/jest-dom": "^5.17.0",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
+    "@tmcw/togeojson": "^7.1.4",
     "@types/jest": "^27.5.2",
     "@types/node": "^16.18.65",
     "@types/react": "^18.2.39",
     "@types/react-dom": "^18.2.17",
     "animejs": "^3.2.2",
     "fuse.js": "^7.0.0",
+    "lucide-react": "^1.88.0",
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl": "^6.21.0",
     "motion": "^10.18.0",
     "playwright": "^1.65.2",
     "prettier": "^3.1.0",
@@ -32,6 +36,7 @@
     "semantic-ui-css": "^2.5.0",
     "semantic-ui-react": "^2.1.5",
     "source-map-explorer": "^2.5.3",
+    "suncalc": "^2.1.4",
     "typescript": "^4.9.5",
     "web-vitals": "^2.1.4"
   },
@@ -39,8 +44,11 @@
     "analyze": "source-map-explorer 'build/static/js/*.js' --only-mapped --json",
     "style": "npx prettier src --write",
     "lint": "eslint src --ext .ts,.tsx",
+    "prestart": "node scripts/copy-maplibre.js",
     "start": "react-scripts start",
+    "prebuild": "node scripts/copy-maplibre.js",
     "build": "react-scripts build",
+    "prebuild-github-pages": "node scripts/copy-maplibre.js",
     "build-github-pages": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
@@ -71,6 +79,7 @@
   },
   "devDependencies": {
     "@types/animejs": "^3.1.12",
-    "@types/fuzzy-search": "^2.1.5"
+    "@types/fuzzy-search": "^2.1.5",
+    "@types/suncalc": "^1.9.2"
   }
 }

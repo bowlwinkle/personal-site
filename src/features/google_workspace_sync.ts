@@ -37,11 +37,14 @@ const ALLOWED_OWNER_EMAIL = 'lucas.gansberg@gmail.com';
 const STORAGE_KEY_TOKEN = 'ag_sync_oauth_token';
 const STORAGE_KEY_PROFILE = 'ag_sync_user_profile';
 
-// Scopes required for pulling tasks, calendar events, and identifying the user (read-write for events/tasks)
+// Scopes required for pulling tasks, calendar events, and identifying the user (read-write for events/tasks).
+// drive.appdata: the hunting map (/hunt) keeps its data in a hidden app folder in
+// your Drive. It can only see files it created there, nothing else in Drive.
 const REQUESTED_SCOPES = [
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/tasks',
-  'https://www.googleapis.com/auth/calendar.events'
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/drive.appdata'
 ].join(' ');
 
 
