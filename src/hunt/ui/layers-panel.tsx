@@ -1,5 +1,13 @@
-import { store, useHunt } from '../data/store'
-import { BASEMAPS, Overlay, OVERLAYS, SLOPE_LEGEND } from '../map/layers'
+import { overlayOn, store, useHunt } from '../data/store'
+import {
+  BASEMAPS,
+  LAND_COLORS,
+  Overlay,
+  OVERLAYS,
+  PUBLIC_LAND_CREDIT,
+  SLOPE_LEGEND,
+} from '../map/layers'
+import { STATES } from '../states'
 import { Sheet, Toggle } from './bits'
 
 const GROUPS: Overlay['group'][] = ['Land', 'Hunting', 'Access', 'Terrain']
@@ -28,6 +36,33 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="Map layers" onClose={onClose}>
+      <h3 className="hH3">Map style</h3>
+      <div className="hSegmented" role="radiogroup" aria-label="Map style">
+        {(
+          [
+            ['modern', 'Modern', 'Contours, soft shading, refined lines'],
+            ['classic', 'Classic', 'Agency colors and labels as published'],
+          ] as const
+        ).map(([id, label, hint]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={settings.mapStyle === id}
+            className={settings.mapStyle === id ? 'on' : ''}
+            onClick={() => store.updateSettings({ mapStyle: id })}
+          >
+            <strong>{label}</strong>
+            <small>{hint}</small>
+          </button>
+        ))}
+      </div>
+      <Toggle
+        checked={settings.matchDevice}
+        onChange={(v) => store.updateSettings({ matchDevice: v })}
+        label="Dark map when my device is in dark mode"
+      />
+
       <h3 className="hH3">Basemap</h3>
       <div className="hBasemaps">
         {BASEMAPS.map((b) => (
@@ -53,7 +88,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
         <div key={group} className="hLayerGroup">
           <h3 className="hH3">{group}</h3>
           {OVERLAYS.filter((o) => o.group === group).map((o) => {
-            const on = !!settings.overlays[o.id]
+            const on = overlayOn(settings, o.id)
             const opacity =
               settings.overlayOpacity[o.id] ??
               (o.kind === 'hillshade'
@@ -64,7 +99,15 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
                 <Toggle
                   checked={on}
                   onChange={(v) => setOverlay(o.id, v)}
-                  label={o.label}
+                  label={
+                    o.state ? (
+                      <>
+                        {o.label} <span className="hStateTag">{o.state}</span>
+                      </>
+                    ) : (
+                      o.label
+                    )
+                  }
                 />
                 <p className="hMuted">{o.description}</p>
                 {on && (
@@ -97,15 +140,38 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
                     className="hLegend"
                     title="Approximate colors: tap the map for the exact agency"
                   >
-                    {LAND_LEGEND.map((l) => (
+                    {(settings.mapStyle === 'modern'
+                      ? LAND_COLORS.map((c) => ({
+                          label: c.label,
+                          color: c.light,
+                          outlined: true,
+                        }))
+                      : LAND_LEGEND.map((l) => ({ ...l, outlined: false }))
+                    ).map((l) => (
                       <span key={l.label}>
-                        <i style={{ background: l.color }} />
+                        <i
+                          style={
+                            l.outlined
+                              ? {
+                                  background: `${l.color}33`,
+                                  boxShadow: `inset 0 0 0 2px ${l.color}`,
+                                }
+                              : { background: l.color }
+                          }
+                        />
                         {l.label}
                       </span>
                     ))}
                   </div>
                 )}
-                {on && <p className="hCredit">Source: {o.attribution}</p>}
+                {on && (
+                  <p className="hCredit">
+                    Source:{' '}
+                    {o.id === 'ownership' && settings.mapStyle === 'modern'
+                      ? `${PUBLIC_LAND_CREDIT}. Other states: BLM tiles in the Classic style.`
+                      : o.attribution}
+                  </p>
+                )}
               </div>
             )
           })}
@@ -113,8 +179,8 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
       ))}
 
       <p className="hCredit">
-        Boundaries are for planning only. Hunt units are as published in the
-        Oregon Big Game Hunting Regulations; always check current ODFW
+        Boundaries are for planning only. Hunt units are as published by each
+        state ({STATES.map((st) => st.regs).join('; ')}). Always check current
         regulations, closures and landowner permission.
       </p>
     </Sheet>

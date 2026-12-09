@@ -183,7 +183,8 @@ export function ConditionsPanel({
       </div>
       <p className="hCredit">
         Legal hours shown as ½ hour before sunrise to ½ hour after sunset, the
-        usual Oregon big game rule. Check the regulations for your hunt.
+        usual big game rule in Oregon, Idaho and Montana. Check the regulations
+        for your hunt.
       </p>
 
       <h3 className="hH3">Moon & solunar</h3>

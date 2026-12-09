@@ -1,4 +1,5 @@
 import type * as MapLibre from 'maplibre-gl'
+import type Contour from 'maplibre-contour'
 import maplibrePackage from 'maplibre-gl/package.json'
 
 // MapLibre is NOT bundled by webpack. scripts/copy-maplibre.js copies its
@@ -8,7 +9,8 @@ import maplibrePackage from 'maplibre-gl/package.json'
 //     MapLibre is big enough that it made every dev compile crawl.
 //   - MapLibre 6 finds its web worker next to itself via import.meta.url,
 //     which only works when it's loaded from a real URL.
-// Type-only imports from 'maplibre-gl' are fine anywhere.
+// maplibre-contour is loaded the same way (its package.json "exports" order
+// breaks webpack 5). Type-only imports from either are fine anywhere.
 
 export type MapLibreModule = typeof MapLibre
 
@@ -33,4 +35,19 @@ export function loadMapLibre(): Promise<MapLibreModule> {
     loading.catch(() => (loading = null)) // allow a retry
   }
   return loading
+}
+
+export type ContourModule = typeof Contour
+
+let loadingContour: Promise<ContourModule> | null = null
+
+/** maplibre-contour, from public/vendor (see scripts/copy-maplibre.js). */
+export function loadContour(): Promise<ContourModule> {
+  if (!loadingContour) {
+    loadingContour = import(
+      /* webpackIgnore: true */ `${process.env.PUBLIC_URL}/vendor/maplibre-contour/index.mjs`
+    ).then((m: { default: ContourModule }) => m.default)
+    loadingContour.catch(() => (loadingContour = null))
+  }
+  return loadingContour
 }

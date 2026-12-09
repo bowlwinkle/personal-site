@@ -4,6 +4,7 @@ import { Search, MapPin, Crosshair } from 'lucide-react'
 import { LngLat, MarkupRecord } from '../data/types'
 import { WaypointBadge } from './icons'
 import { parseCoord } from '../geo/measure'
+import { ALL_STATES_BBOX } from '../states'
 
 // Search your own markups, coordinates ("44.05, -121.31"), or places.
 // Place search uses OpenStreetMap's Nominatim, only when you press Enter
@@ -58,8 +59,9 @@ export function SearchBox({ onPick }: { onPick: (r: Result) => void }) {
     if (!text || coord) return
     setBusy(true)
     try {
-      // Bias toward Oregon, but allow anywhere in the US
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&viewbox=-124.8,46.3,-116.4,41.9&q=${encodeURIComponent(q.trim())}`
+      // Bias toward the states we have data for, but allow anywhere in the US
+      const [w, s, e, n] = ALL_STATES_BBOX
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&viewbox=${w},${n},${e},${s}&q=${encodeURIComponent(q.trim())}`
       const res = await fetch(url, { headers: { Accept: 'application/json' } })
       const data = (await res.json()) as {
         display_name: string

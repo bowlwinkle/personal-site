@@ -1,6 +1,6 @@
 import type * as maplibregl from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { liveRecords, store, useHunt } from '../data/store'
+import { liveRecords, overlayOn, store, useHunt } from '../data/store'
 import { HuntRecord, LngLat, Waypoint, WAYPOINT_ICONS } from '../data/types'
 import { useGps } from '../geo/gps'
 import { destination } from '../geo/measure'
@@ -11,15 +11,24 @@ import {
   OFM_ATTRIBUTION,
   OFM_GLYPHS,
   OFM_SPRITE,
+  LAND_COLORS,
   OVERLAYS,
+  PUBLIC_LAND_CREDIT,
   RASTER_BASEMAPS,
+  rasterLayerIds,
   TERRAIN_ATTRIBUTION,
   VectorBasemap,
 } from './layers'
 import { waypointSvg } from '../ui/icons'
 import { labelPoints, loadOverlayData } from './layer-data'
+import { DETAIL_MIN_ZOOM, LandDetail, loadLandOverview } from './land-data'
 import { registerSlopeProtocol, SLOPE_MAX_ZOOM } from './slope'
-import { loadMapLibre, MapLibreModule } from './maplibre'
+import {
+  ContourModule,
+  loadContour,
+  loadMapLibre,
+  MapLibreModule,
+} from './maplibre'
 import { TERRARIUM_URL, TERRARIUM_MAX_ZOOM } from '../geo/elevation'
 
 export type Mode =
@@ -84,6 +93,150 @@ type StyleLayer = maplibregl.LayerSpecification & {
   source?: string
   'source-layer'?: string
   layout?: Record<string, unknown>
+}
+
+// ---------- Contours (maplibre-contour, generated from terrain tiles) ----------
+let demSource: InstanceType<ContourModule['DemSource']> | null = null
+function contourDem(ml: MapLibreModule, mlcontour: ContourModule) {
+  if (!demSource) {
+    demSource = new mlcontour.DemSource({
+      url: TERRARIUM_URL,
+      encoding: 'terrarium',
+      maxzoom: 13,
+      worker: true,
+    })
+    demSource.setupMaplibre(
+      ml as unknown as Parameters<typeof demSource.setupMaplibre>[0]
+    )
+  }
+  return demSource
+}
+
+/** Contour tile URL: minor and index (labeled) intervals per zoom. */
+function contourTiles(units: 'imperial' | 'metric') {
+  const imperial = units === 'imperial'
+  return demSource!.contourProtocolUrl({
+    multiplier: imperial ? 3.28084 : 1,
+    thresholds: imperial
+      ? {
+          10: [400, 2000],
+          11: [200, 1000],
+          12: [100, 500],
+          13: [80, 400],
+          14: [40, 200],
+          15: [20, 100],
+        }
+      : {
+          10: [100, 500],
+          11: [50, 250],
+          12: [50, 250],
+          13: [20, 100],
+          14: [10, 50],
+          15: [10, 50],
+        },
+    elevationKey: 'ele',
+    levelKey: 'level',
+    contourLayer: 'contours',
+  })
+}
+
+/** Contour source and layers, inserted just above public land. */
+function addContours(
+  map: maplibregl.Map,
+  ml: MapLibreModule,
+  mlcontour: ContourModule
+) {
+  contourDem(ml, mlcontour)
+  const o = OVERLAYS.find((x) => x.kind === 'contours')!
+  const src = `ov-${o.id}`
+  if (map.getSource(src)) return
+  const before = map.getLayer('ov-taxlots') ? 'ov-taxlots' : undefined
+  const addLayer = (l: maplibregl.LayerSpecification) => map.addLayer(l, before)
+  map.addSource(src, {
+    type: 'vector',
+    tiles: [contourTiles(store.getState().settings.units)],
+    minzoom: 10,
+    maxzoom: 15,
+    attribution: o.attribution,
+  })
+  addLayer({
+    id: `${src}-line`,
+    type: 'line',
+    source: src,
+    'source-layer': 'contours',
+    minzoom: 10,
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': 'rgba(110, 80, 50, 0.28)',
+      'line-width': ['match', ['get', 'level'], 1, 1.1, 0.6],
+    },
+  })
+  addLayer({
+    id: `${src}-label`,
+    type: 'symbol',
+    source: src,
+    'source-layer': 'contours',
+    minzoom: 11,
+    filter: ['>', ['get', 'level'], 0],
+    layout: {
+      visibility: 'none',
+      'symbol-placement': 'line',
+      'text-field': [
+        'concat',
+        ['number-format', ['get', 'ele'], {}],
+        store.getState().settings.units === 'imperial' ? "'" : ' m',
+      ],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 10,
+      'text-padding': 8,
+    },
+    paint: {
+      'text-color': '#6b4f35',
+      'text-halo-color': 'rgba(255, 255, 255, 0.85)',
+      'text-halo-width': 1.4,
+    },
+  })
+}
+
+/** Fill/outline color for a public-land shape, by managing agency. */
+function landColor(dark: boolean): maplibregl.ExpressionSpecification {
+  const pairs: string[] = []
+  for (const c of LAND_COLORS) pairs.push(c.category, dark ? c.dark : c.light)
+  return [
+    'match',
+    ['get', '_cat'],
+    ...pairs,
+    dark ? '#94a3b8' : '#64748b',
+  ] as unknown as maplibregl.ExpressionSpecification
+}
+
+/**
+ * Public-land shape sources (Modern style): whole small states, the overview
+ * of big ones when zoomed out, and their full detail when zoomed in.
+ */
+const LAND_SOURCES = [
+  { id: 'ov-land', minzoom: 0, maxzoom: 24 },
+  { id: 'ov-land-overview', minzoom: 0, maxzoom: DETAIL_MIN_ZOOM },
+  { id: 'ov-land-detail', minzoom: DETAIL_MIN_ZOOM, maxzoom: 24 },
+]
+const LAND_LAYERS = LAND_SOURCES.flatMap((l) => [
+  `${l.id}-fill`,
+  `${l.id}-line`,
+])
+
+function useDeviceDark() {
+  const query = '(prefers-color-scheme: dark)'
+  const [dark, setDark] = useState(
+    () => window.matchMedia?.(query).matches ?? false
+  )
+  useEffect(() => {
+    const m = window.matchMedia?.(query)
+    if (!m) return
+    const onChange = () => setDark(m.matches)
+    m.addEventListener('change', onChange)
+    return () => m.removeEventListener('change', onChange)
+  }, [])
+  return dark
 }
 
 /** Adds an OpenFreeMap style's layers (hidden) under our overlays. */
@@ -178,7 +331,10 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
   const { ml } = props
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
+  // Set while public-land shapes are on: loads detail for the view
+  const loadLandDetail = useRef<(() => void) | null>(null)
   const ready = useRef(false)
+  const [contoursReady, setContoursReady] = useState(false)
   const pending = useRef<((map: maplibregl.Map) => void)[]>([])
   const latest = useRef(props)
   latest.current = props
@@ -186,6 +342,17 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
   const records = useHunt((s) => s.records)
   const settings = useHunt((s) => s.settings)
   const { fix } = useGps()
+  const deviceDark = useDeviceDark()
+  const modern = settings.mapStyle === 'modern'
+  // In dark mode, "Match device" swaps the light vector maps for Dark
+  const basemapId =
+    settings.matchDevice &&
+    deviceDark &&
+    ['outdoors', 'light'].includes(settings.basemap)
+      ? 'dark'
+      : settings.basemap
+  // Overlays get lighter colors on dark-looking basemaps
+  const darkMap = ['dark', 'hybrid', 'usgs-imagery'].includes(basemapId)
 
   // ---------- Create the map once ----------
   useEffect(() => {
@@ -276,6 +443,20 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
       map.addSource('dem-terrain', dem)
       map.addSource('dem-hillshade', dem)
 
+      // Modern style: soft terrain shading over the vector basemaps
+      map.addLayer({
+        id: 'modern-hillshade',
+        type: 'hillshade',
+        source: 'dem-hillshade',
+        layout: { visibility: 'none' },
+        paint: {
+          'hillshade-exaggeration': 0.3,
+          'hillshade-shadow-color': '#473b2e',
+          'hillshade-highlight-color': '#ffffff',
+          'hillshade-accent-color': '#473b2e',
+        },
+      })
+
       for (const o of OVERLAYS) {
         const src = `ov-${o.id}`
         const visibility = 'none' as const
@@ -290,6 +471,8 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
               'hillshade-shadow-color': '#3a3a3a',
             },
           })
+        } else if (o.kind === 'contours') {
+          // added once maplibre-contour loads (see addContours)
         } else if (o.kind === 'slope') {
           map.addSource(src, {
             type: 'raster',
@@ -308,21 +491,38 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
             paint: { 'raster-opacity': o.opacity ?? 0.55 },
           })
         } else if (o.kind === 'raster') {
-          map.addSource(src, {
-            type: 'raster',
-            tiles: o.tiles!,
-            tileSize: 256,
-            minzoom: o.minzoom ?? 0,
-            maxzoom: o.maxzoom ?? 22,
-            attribution: o.attribution,
-          })
-          map.addLayer({
-            id: src,
-            type: 'raster',
-            source: src,
-            minzoom: o.minzoom ?? 0,
-            layout: { visibility },
-            paint: { 'raster-opacity': o.opacity ?? 0.8 },
+          // One source per state piece, each asking only for its own tiles
+          const pieces = o.parts
+            ? o.parts.map((p) => ({
+                tiles: [p.tiles!],
+                bounds: p.bounds,
+                attribution: p.attribution,
+              }))
+            : [
+                {
+                  tiles: o.tiles!,
+                  bounds: undefined,
+                  attribution: o.attribution,
+                },
+              ]
+          rasterLayerIds(o).forEach((id, i) => {
+            map.addSource(id, {
+              type: 'raster',
+              tiles: pieces[i].tiles,
+              tileSize: 256,
+              minzoom: o.minzoom ?? 0,
+              maxzoom: o.maxzoom ?? 22,
+              attribution: pieces[i].attribution,
+              ...(pieces[i].bounds ? { bounds: pieces[i].bounds } : {}),
+            })
+            map.addLayer({
+              id,
+              type: 'raster',
+              source: id,
+              minzoom: o.minzoom ?? 0,
+              layout: { visibility },
+              paint: { 'raster-opacity': o.opacity ?? 0.8 },
+            })
           })
         } else if (o.kind === 'geojson') {
           map.addSource(src, {
@@ -338,6 +538,17 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
             paint: {
               'fill-color': o.style!.fill,
               'fill-opacity': o.style!.fillOpacity ?? 0.2,
+            },
+          })
+          map.addLayer({
+            id: `${src}-casing`,
+            type: 'line',
+            source: src,
+            layout: { visibility },
+            paint: {
+              'line-color': '#ffffff',
+              'line-opacity': 0,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 14, 5],
             },
           })
           map.addLayer({
@@ -361,6 +572,76 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
           })
         }
       }
+
+      // Modern public land: see-through fills with crisp agency-colored edges
+      for (const l of LAND_SOURCES) {
+        map.addSource(l.id, {
+          type: 'geojson',
+          data: EMPTY,
+          attribution: l.id === 'ov-land' ? PUBLIC_LAND_CREDIT : undefined,
+        })
+        map.addLayer(
+          {
+            id: `${l.id}-fill`,
+            type: 'fill',
+            source: l.id,
+            minzoom: l.minzoom,
+            maxzoom: l.maxzoom,
+            layout: { visibility: 'none' },
+            paint: { 'fill-color': landColor(false), 'fill-opacity': 0.18 },
+          },
+          'ov-taxlots'
+        )
+        map.addLayer(
+          {
+            id: `${l.id}-line`,
+            type: 'line',
+            source: l.id,
+            minzoom: l.minzoom,
+            maxzoom: l.maxzoom,
+            layout: { visibility: 'none', 'line-join': 'round' },
+            paint: {
+              'line-color': landColor(false),
+              'line-opacity': 0.9,
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                6,
+                0.5,
+                10,
+                1.1,
+                14,
+                2,
+              ],
+            },
+          },
+          'ov-taxlots'
+        )
+      }
+
+      // Modern hunt-unit labels (drawn by the map: collision-aware, haloed)
+      map.addSource('ov-wmu-labels', { type: 'geojson', data: EMPTY })
+      map.addLayer({
+        id: 'ov-wmu-label',
+        type: 'symbol',
+        source: 'ov-wmu-labels',
+        minzoom: 7,
+        maxzoom: 13,
+        layout: {
+          visibility: 'none',
+          'text-field': ['upcase', ['to-string', ['get', 'name']]],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10, 12, 14],
+          'text-letter-spacing': 0.12,
+          'text-max-width': 8,
+        },
+        paint: {
+          'text-color': '#be123c',
+          'text-halo-color': 'rgba(255, 255, 255, 0.9)',
+          'text-halo-width': 1.6,
+        },
+      })
 
       // Scent cones
       map.addSource('scent', { type: 'geojson', data: EMPTY })
@@ -579,10 +860,21 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
         paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.12 },
       })
 
-      // Start the credits collapsed (the i button opens them)
-      container.current
-        ?.querySelector('.maplibregl-ctrl-attrib')
-        ?.classList.remove('maplibregl-compact-show')
+      // Start the credits collapsed (the i button opens them). MapLibre
+      // re-opens them as layers add credits, so close them once it settles.
+      map.once('idle', () =>
+        container.current
+          ?.querySelector('.maplibregl-ctrl-attrib')
+          ?.classList.remove('maplibregl-compact-show')
+      )
+
+      loadContour().then(
+        (mlcontour) => {
+          addContours(map, ml, mlcontour)
+          setContoursReady(true)
+        },
+        (e) => console.error('Contours failed to load', e)
+      )
 
       ready.current = true
       latest.current.onReady(map)
@@ -626,6 +918,7 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
     map.on('zoom', zoomClasses)
     zoomClasses()
     map.on('moveend', () => {
+      loadLandDetail.current?.()
       window.clearTimeout(viewTimer)
       viewTimer = window.setTimeout(() => {
         const c = map.getCenter()
@@ -671,7 +964,7 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
       whenReady((map) => {
         let cancelled = false
         const timers: number[] = []
-        const b = BASEMAPS.find((x) => x.id === settings.basemap) ?? BASEMAPS[0]
+        const b = BASEMAPS.find((x) => x.id === basemapId) ?? BASEMAPS[0]
 
         const apply = (vectorIds: string[]) => {
           if (cancelled) return
@@ -741,7 +1034,7 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
           timers.forEach((t) => window.clearTimeout(t))
         }
       }),
-    [settings.basemap]
+    [basemapId]
   )
 
   // ---------- Overlays ----------
@@ -752,17 +1045,25 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
     () =>
       whenReady((map) => {
         for (const o of OVERLAYS) {
-          const on = !!settings.overlays[o.id]
+          const on = overlayOn(settings, o.id)
           const vis = on ? 'visible' : 'none'
           const ids =
             o.kind === 'geojson'
-              ? [`ov-${o.id}-fill`, `ov-${o.id}-line`]
-              : [`ov-${o.id}`]
-          for (const id of ids) map.setLayoutProperty(id, 'visibility', vis)
+              ? [`ov-${o.id}-fill`, `ov-${o.id}-casing`, `ov-${o.id}-line`]
+              : o.kind === 'contours'
+                ? [`ov-${o.id}-line`, `ov-${o.id}-label`]
+                : o.kind === 'raster'
+                  ? rasterLayerIds(o)
+                  : [`ov-${o.id}`]
+          for (const id of ids)
+            if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis)
 
           const opacity = settings.overlayOpacity[o.id]
           if (opacity !== undefined) {
-            if (o.kind === 'raster' || o.kind === 'slope')
+            if (o.kind === 'raster')
+              for (const id of rasterLayerIds(o))
+                map.setPaintProperty(id, 'raster-opacity', opacity)
+            if (o.kind === 'slope')
               map.setPaintProperty(`ov-${o.id}`, 'raster-opacity', opacity)
             if (o.kind === 'hillshade')
               map.setPaintProperty(
@@ -783,32 +1084,278 @@ function MapCanvas(props: Props & { ml: MapLibreModule }) {
             loadOverlayData(o, (fc) => {
               setData(map, `ov-${o.id}`, fc)
               if (o.id === 'wmu') {
+                setData(map, 'ov-wmu-labels', labelPoints(fc, '_label'))
                 unitLabels.current.forEach((m) => m.remove())
-                unitLabels.current = labelPoints(
-                  fc,
-                  o.labelField!
-                ).features.map((f) => {
-                  const el = document.createElement('div')
-                  el.className = 'unitLabel'
-                  el.textContent = String(f.properties!.name)
-                  return new ml.Marker({ element: el })
-                    .setLngLat(
-                      (f.geometry as GeoJSON.Point).coordinates as LngLat
-                    )
-                    .addTo(map)
-                })
-                if (!store.getState().settings.overlays.wmu)
+                unitLabels.current = labelPoints(fc, '_label').features.map(
+                  (f) => {
+                    const el = document.createElement('div')
+                    el.className = 'unitLabel'
+                    el.textContent = String(f.properties!.name)
+                    return new ml.Marker({ element: el })
+                      .setLngLat(
+                        (f.geometry as GeoJSON.Point).coordinates as LngLat
+                      )
+                      .addTo(map)
+                  }
+                )
+                const st = store.getState().settings
+                if (!st.overlays.wmu || st.mapStyle === 'modern')
                   unitLabels.current.forEach(
                     (m) => (m.getElement().hidden = true)
                   )
               }
             })
           }
-          if (o.id === 'wmu')
-            unitLabels.current.forEach((m) => (m.getElement().hidden = !on))
+          if (o.id === 'ownership') {
+            // Classic: BLM's map tiles. Modern: each state's own shapes.
+            map.setLayoutProperty(
+              'ov-ownership',
+              'visibility',
+              on && !modern ? 'visible' : 'none'
+            )
+            for (const id of LAND_LAYERS)
+              map.setLayoutProperty(
+                id,
+                'visibility',
+                on && modern ? 'visible' : 'none'
+              )
+            if (
+              on &&
+              modern &&
+              !loadedOverlays.current.has('ownership-shapes')
+            ) {
+              loadedOverlays.current.add('ownership-shapes')
+              loadLandOverview(
+                (fc) => setData(map, 'ov-land', fc),
+                (fc) => setData(map, 'ov-land-overview', fc)
+              )
+              const detail = new LandDetail((fc) =>
+                setData(map, 'ov-land-detail', fc)
+              )
+              loadLandDetail.current = () => {
+                const st = store.getState().settings
+                if (!overlayOn(st, 'ownership') || st.mapStyle !== 'modern')
+                  return
+                const b = map.getBounds()
+                detail.update(
+                  [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+                  map.getZoom()
+                )
+              }
+            }
+            if (on && modern) loadLandDetail.current?.()
+          }
+          if (o.id === 'wmu') {
+            // Classic: boxed HTML labels. Modern: map-drawn labels.
+            unitLabels.current.forEach(
+              (m) => (m.getElement().hidden = !on || modern)
+            )
+            map.setLayoutProperty(
+              'ov-wmu-label',
+              'visibility',
+              on && modern ? 'visible' : 'none'
+            )
+          }
         }
       }),
-    [settings.overlays, settings.overlayOpacity]
+    [settings.overlays, settings.overlayOpacity, modern, contoursReady]
+  )
+
+  // ---------- Map style: modern vs classic, light vs dark basemap ----------
+  const contourUnits = useRef(settings.units)
+  useEffect(
+    () =>
+      whenReady((map) => {
+        type PaintArgs = Parameters<maplibregl.Map['setPaintProperty']>
+        const paint = (id: string, prop: PaintArgs[1], value: PaintArgs[2]) => {
+          if (map.getLayer(id)) map.setPaintProperty(id, prop, value)
+        }
+
+        // Public land: muted tints in modern, dimmed under dark maps
+        // (on dark maps: keep the agency hue, drop the brightness)
+        paint(
+          'ov-ownership',
+          'raster-saturation',
+          modern ? (darkMap ? 0.35 : -0.35) : 0
+        )
+        paint(
+          'ov-ownership',
+          'raster-contrast',
+          modern ? (darkMap ? 0.2 : 0.1) : 0
+        )
+        paint(
+          'ov-ownership',
+          'raster-brightness-max',
+          modern && darkMap ? 0.42 : 1
+        )
+
+        // Public land shapes
+        const landStrength = settings.overlayOpacity.ownership ?? 0.45
+        for (const { id } of LAND_SOURCES) {
+          paint(`${id}-fill`, 'fill-color', landColor(darkMap))
+          paint(`${id}-line`, 'line-color', landColor(darkMap))
+          paint(
+            `${id}-fill`,
+            'fill-opacity',
+            landStrength * (darkMap ? 0.3 : 0.4)
+          )
+          paint(`${id}-line`, 'line-opacity', Math.min(1, landStrength + 0.45))
+        }
+
+        // Boundaries: thinner lines with a soft outline; on dark maps, lighter
+        // fills so the map underneath still reads
+        for (const o of OVERLAYS) {
+          if (o.kind !== 'geojson') continue
+          const user = settings.overlayOpacity[o.id]
+          const base = o.style!.fillOpacity ?? 0.2
+          paint(
+            `ov-${o.id}-fill`,
+            'fill-opacity',
+            (user !== undefined ? base * user * 2 : base) *
+              (modern && darkMap ? 0.55 : 1)
+          )
+          const line = `ov-${o.id}-line`
+          paint(
+            line,
+            'line-color',
+            modern && darkMap && o.style!.darkLine
+              ? o.style!.darkLine
+              : o.style!.line
+          )
+          paint(
+            line,
+            'line-width',
+            modern
+              ? ['interpolate', ['linear'], ['zoom'], 6, 0.9, 10, 1.5, 14, 2.4]
+              : ['interpolate', ['linear'], ['zoom'], 6, 1.2, 12, 2.5]
+          )
+          paint(line, 'line-opacity', modern ? 0.9 : 1)
+          paint(`ov-${o.id}-casing`, 'line-opacity', modern ? 0.45 : 0)
+          paint(
+            `ov-${o.id}-casing`,
+            'line-color',
+            darkMap ? '#000000' : '#ffffff'
+          )
+        }
+        paint('ov-wmu-label', 'text-color', darkMap ? '#fda4af' : '#be123c')
+        paint(
+          'ov-wmu-label',
+          'text-halo-color',
+          darkMap ? 'rgba(0, 0, 0, 0.75)' : 'rgba(255, 255, 255, 0.9)'
+        )
+
+        // Contours
+        const strength = settings.overlayOpacity.contours ?? 1
+        paint('ov-contours-line', 'line-color', [
+          'match',
+          ['get', 'level'],
+          1,
+          darkMap
+            ? `rgba(255, 255, 255, ${0.34 * strength})`
+            : `rgba(110, 80, 50, ${0.5 * strength})`,
+          darkMap
+            ? `rgba(255, 255, 255, ${0.16 * strength})`
+            : `rgba(110, 80, 50, ${0.26 * strength})`,
+        ])
+        paint(
+          'ov-contours-label',
+          'text-color',
+          darkMap ? '#d1d5db' : '#6b4f35'
+        )
+        paint(
+          'ov-contours-label',
+          'text-halo-color',
+          darkMap ? 'rgba(0, 0, 0, 0.7)' : 'rgba(255, 255, 255, 0.85)'
+        )
+        if (contoursReady && contourUnits.current !== settings.units) {
+          contourUnits.current = settings.units
+          ;(
+            map.getSource('ov-contours') as maplibregl.VectorTileSource
+          )?.setTiles([contourTiles(settings.units)])
+          map.setLayoutProperty('ov-contours-label', 'text-field', [
+            'concat',
+            ['number-format', ['get', 'ele'], {}],
+            settings.units === 'imperial' ? "'" : ' m',
+          ])
+        }
+
+        // Soft shading under the vector maps (skip if Hillshade is on)
+        const vector =
+          BASEMAPS.find((b) => b.id === basemapId)?.kind === 'vector' &&
+          basemapId !== 'hybrid'
+        map.setLayoutProperty(
+          'modern-hillshade',
+          'visibility',
+          modern && vector && !overlayOn(settings, 'hillshade')
+            ? 'visible'
+            : 'none'
+        )
+        paint(
+          'modern-hillshade',
+          'hillshade-exaggeration',
+          darkMap ? 0.45 : 0.3
+        )
+        paint(
+          'modern-hillshade',
+          'hillshade-shadow-color',
+          darkMap ? '#000000' : '#473b2e'
+        )
+        paint(
+          'modern-hillshade',
+          'hillshade-highlight-color',
+          darkMap ? 'rgba(255, 255, 255, 0.06)' : '#ffffff'
+        )
+
+        // Your lines and labels
+        paint('mk-casing', 'line-color', darkMap ? '#0b0f0e' : '#ffffff')
+        paint('mk-label', 'text-color', darkMap ? '#f3f4f6' : '#1f2937')
+        paint(
+          'mk-label',
+          'text-halo-color',
+          darkMap ? 'rgba(0, 0, 0, 0.8)' : '#ffffff'
+        )
+
+        map.setSky(
+          darkMap
+            ? {
+                'sky-color': '#0b1220',
+                'horizon-color': '#1f2a3a',
+                'fog-color': '#0b0f14',
+                'sky-horizon-blend': 0.6,
+                'horizon-fog-blend': 0.7,
+                'fog-ground-blend': 0.6,
+                'atmosphere-blend': 0.6,
+              }
+            : {
+                'sky-color': '#8fbfe8',
+                'horizon-color': '#e3eef6',
+                'fog-color': '#f2f5f7',
+                'sky-horizon-blend': 0.6,
+                'horizon-fog-blend': 0.7,
+                'fog-ground-blend': 0.6,
+                'atmosphere-blend': [
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  0,
+                  1,
+                  10,
+                  1,
+                  12,
+                  0,
+                ],
+              }
+        )
+      }),
+    [
+      modern,
+      darkMap,
+      basemapId,
+      settings.overlays,
+      settings.overlayOpacity,
+      settings.units,
+      contoursReady,
+    ]
   )
 
   // ---------- 3D terrain ----------

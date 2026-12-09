@@ -114,10 +114,13 @@ export function MorePanel({
         Map data: USGS The National Map; Bureau of Land Management; USDA Forest
         Service; Oregon Department of Fish and Wildlife; Oregon Department of
         Forestry; Oregon Water Resources Department and participating counties;
-        National Interagency Fire Center; terrain from Mapzen / AWS Open Data;
-        OpenTopoMap and © OpenStreetMap contributors; weather by Open-Meteo.
-        Search by OpenStreetMap Nominatim. For planning only: not a legal
-        survey; always confirm boundaries, access and current regulations.
+        Idaho Department of Fish and Game; BLM Idaho; Idaho Department of Water
+        Resources and county assessors; Montana Fish, Wildlife & Parks; Montana
+        State Library and Department of Revenue; National Interagency Fire
+        Center; terrain from Mapzen / AWS Open Data; OpenTopoMap and ©
+        OpenStreetMap contributors; weather by Open-Meteo. Search by
+        OpenStreetMap Nominatim. For planning only: not a legal survey; always
+        confirm boundaries, access and current regulations.
       </Credit>
     </Sheet>
   )

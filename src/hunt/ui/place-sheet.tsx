@@ -95,7 +95,7 @@ export function PlaceSheet({
         ))}
         {info?.taxlot && (
           <div>
-            <dt>Tax lot</dt>
+            <dt>Parcel</dt>
             <dd>
               {info.taxlot.id}
               {info.taxlot.acres ? ` · ${info.taxlot.acres.toFixed(1)} ac` : ''}
@@ -168,8 +168,8 @@ export function PlaceSheet({
       )}
       {info?.taxlot && (
         <p className="hCredit">
-          Tax lots: Oregon Water Resources Dept. / county assessor. Look up the
-          owner on the county assessor's site.
+          Parcels: {info.taxlot.source}. Look up the owner on the county
+          assessor's site.
         </p>
       )}
     </Sheet>

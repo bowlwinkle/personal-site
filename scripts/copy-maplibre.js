@@ -1,22 +1,37 @@
 /* eslint-env node */
-// Copies MapLibre's prebuilt browser files into public/vendor/maplibre-gl/ so
-// the hunting map can load them directly instead of through webpack. Runs
-// before `yarn start` and `yarn build` (see package.json). The output folder
-// is git-ignored; it's rebuilt from node_modules every time.
+// Copies prebuilt browser files for the hunting map into public/vendor/ so
+// they load directly instead of through webpack. Runs before `yarn start` and
+// `yarn build` (see package.json). The output folder is git-ignored; it's
+// rebuilt from node_modules every time.
+//   - maplibre-gl: too big for CRA's dev compile, and it finds its worker via
+//     import.meta.url, which webpack rewrites.
+//   - maplibre-contour: its package.json "exports" lists "default" first,
+//     which webpack 5 refuses to resolve.
 const fs = require('fs')
 const path = require('path')
 
-const from = path.join(__dirname, '..', 'node_modules', 'maplibre-gl', 'dist')
-const to = path.join(__dirname, '..', 'public', 'vendor', 'maplibre-gl')
-const files = ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css']
+const root = path.join(__dirname, '..')
+const packages = [
+  {
+    name: 'maplibre-gl',
+    files: ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl.css'],
+  },
+  { name: 'maplibre-contour', files: ['index.mjs'] },
+]
 
-fs.mkdirSync(to, { recursive: true })
-for (const file of files) {
-  const src = path.join(from, file)
-  if (!fs.existsSync(src)) {
-    console.error(`copy-maplibre: missing ${src}. Run yarn install.`)
-    process.exit(1)
+let count = 0
+for (const { name, files } of packages) {
+  const from = path.join(root, 'node_modules', name, 'dist')
+  const to = path.join(root, 'public', 'vendor', name)
+  fs.mkdirSync(to, { recursive: true })
+  for (const file of files) {
+    const src = path.join(from, file)
+    if (!fs.existsSync(src)) {
+      console.error(`copy-maplibre: missing ${src}. Run yarn install.`)
+      process.exit(1)
+    }
+    fs.copyFileSync(src, path.join(to, file))
+    count++
   }
-  fs.copyFileSync(src, path.join(to, file))
 }
-console.log(`copy-maplibre: copied ${files.length} files to public/vendor/maplibre-gl`)
+console.log(`copy-maplibre: copied ${count} files to public/vendor`)

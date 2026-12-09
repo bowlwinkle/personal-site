@@ -24,14 +24,28 @@ export type Settings = {
     pitch: number
   }
   units: 'imperial' | 'metric'
+  // 'modern' restyles overlays, adds contours and soft hill shading
+  mapStyle: 'modern' | 'classic'
+  // Dark basemap when the device is in dark mode (for Outdoors/Light/Dark)
+  matchDevice: boolean
+}
+
+/** Whether an overlay is on. Contours default to on in the modern style. */
+export function overlayOn(settings: Settings, id: string): boolean {
+  const v = settings.overlays[id]
+  if (id === 'contours' && v === undefined)
+    return settings.mapStyle === 'modern'
+  return !!v
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  basemap: 'usgs-topo',
+  basemap: 'outdoors',
   overlays: { ownership: true, wmu: true },
   overlayOpacity: {},
   terrain3d: false,
   units: 'imperial',
+  mapStyle: 'modern',
+  matchDevice: true,
 }
 
 type State = {

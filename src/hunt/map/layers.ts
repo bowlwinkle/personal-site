@@ -1,8 +1,12 @@
 // Every map layer, where it comes from, and the credit its publisher asks for.
 //
-// Sources are all public: US government services (public domain), Oregon
-// state agency services published for public use, and open-data projects.
+// Sources are all public: US government services (public domain), state
+// agency services published for public use, and open-data projects.
 // Nothing here comes from a commercial hunting app.
+
+import { LandCategory } from '../states/types'
+import { ALL_STATES_BBOX, STATES, stateNames } from '../states'
+import { exportTiles, Overlay, OverlayPart } from './sources'
 
 type BasemapBase = {
   id: string
@@ -145,36 +149,64 @@ export const RASTER_BASEMAPS = BASEMAPS.filter(
 )
 
 // ---------- Overlays ----------
+// Layers that span states (public land, parcels, hunt units) are pieced
+// together from each state's file in src/hunt/states; state-only layers
+// (closures, access programs) come straight from there.
 
-const ODFW = 'https://services.arcgis.com/uUvqNMGPm7axC2dD/ArcGIS/rest/services'
+export type { Overlay, OverlayKind, OverlayPart } from './sources'
+export { featureQuery } from './sources'
 
-/** A GeoJSON layer from an ArcGIS feature service, simplified server-side for display. */
-export const featureQuery = (layerUrl: string, extra = '') =>
-  `${layerUrl}/query?where=1%3D1&outFields=*&outSR=4326&maxAllowableOffset=0.0003&geometryPrecision=5&f=geojson${extra}`
-
-/** An ArcGIS dynamic map service drawn as 256px web-mercator raster tiles. */
-const exportTiles = (service: string, layers: string) =>
-  `${service}/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&layers=show:${layers}&f=image`
-
-export type OverlayKind = 'raster' | 'geojson' | 'hillshade' | 'slope'
-
-export type Overlay = {
-  id: string
+/** Agency colors for public-land shapes: [light map, dark map]. */
+export const LAND_COLORS: {
+  category: LandCategory
   label: string
-  group: 'Land' | 'Hunting' | 'Terrain' | 'Access'
-  kind: OverlayKind
-  description: string
-  attribution: string
-  tiles?: string[]
-  minzoom?: number
-  maxzoom?: number
-  opacity?: number
-  data?: string // GeoJSON url
-  refreshHours?: number // how often to re-download a GeoJSON layer
-  style?: { fill: string; line: string; fillOpacity?: number; dashed?: boolean }
-  labelField?: string
-  offline?: boolean
-}
+  light: string
+  dark: string
+}[] = [
+  { category: 'blm', label: 'BLM', light: '#c99a06', dark: '#facc15' },
+  {
+    category: 'usfs',
+    label: 'Forest Service',
+    light: '#2f9e44',
+    dark: '#4ade80',
+  },
+  { category: 'state', label: 'State', light: '#2563eb', dark: '#60a5fa' },
+  {
+    category: 'fishgame',
+    label: 'State fish & game',
+    light: '#0891b2',
+    dark: '#22d3ee',
+  },
+  {
+    category: 'fws',
+    label: 'Fish & Wildlife (US)',
+    light: '#0d9488',
+    dark: '#2dd4bf',
+  },
+  { category: 'tribal', label: 'Tribal', light: '#c2410c', dark: '#fb923c' },
+  {
+    category: 'federal',
+    label: 'Other federal',
+    light: '#7c3aed',
+    dark: '#a78bfa',
+  },
+  { category: 'local', label: 'Local gov.', light: '#64748b', dark: '#94a3b8' },
+]
+
+const unitParts: OverlayPart[] = STATES.map((s) => s.units)
+const parcelParts: OverlayPart[] = STATES.flatMap((s) =>
+  s.parcels ? [s.parcels] : []
+)
+const credits = (parts: OverlayPart[]) =>
+  parts.map((p) => `${p.attribution} (${p.state})`).join('; ')
+
+/** Where the Modern style's public-land shapes come from, for the legend. */
+export const PUBLIC_LAND_CREDIT = STATES.map(
+  (s) =>
+    `${s.name}: ${s.publicLand.attribution}${s.publicLand.note ? `, ${s.publicLand.note}` : ''}`
+).join('. ')
+
+const [W, S, E, N] = ALL_STATES_BBOX
 
 export const OVERLAYS: Overlay[] = [
   {
@@ -194,86 +226,35 @@ export const OVERLAYS: Overlay[] = [
   },
   {
     id: 'taxlots',
-    label: 'Tax lot lines',
+    label: 'Parcel lines',
     group: 'Land',
     kind: 'raster',
-    description:
-      'Parcel boundaries from counties that share them with the Oregon Water Resources Dept. Zoom in close to see them. Tap a lot for its map/tax-lot number.',
-    attribution: 'Oregon Water Resources Dept., participating counties',
-    tiles: [
-      exportTiles(
-        'https://gis.wrd.state.or.us/server/rest/services/tax/Tax_Lots_Public_View_WGS84/MapServer',
-        '2'
-      ),
-    ],
+    description: `Private and public parcel boundaries from county records (${stateNames()}). Zoom in close to see them. Tap a parcel for its number and acreage.`,
+    attribution: credits(parcelParts),
+    parts: parcelParts,
     minzoom: 13,
     opacity: 0.9,
   },
   {
     id: 'wmu',
-    label: 'Wildlife management units',
+    label: 'Hunt units',
     group: 'Hunting',
     kind: 'geojson',
-    description:
-      'ODFW hunt units, as published in the Oregon Big Game Hunting Regulations.',
-    attribution: 'Oregon Department of Fish and Wildlife',
-    data: featureQuery(
-      `${ODFW}/For_Download_Wildlife_Management_Units_(WMUs)/FeatureServer/19`
-    ),
+    description: `Hunt unit boundaries as each state publishes them: ${STATES.map(
+      (s) => `${s.name} ${s.units.name}`
+    ).join(', ')}.`,
+    attribution: credits(unitParts),
+    parts: unitParts,
     refreshHours: 24 * 14,
-    style: { fill: '#000000', line: '#b91c1c', fillOpacity: 0 },
-    labelField: 'UNIT_NAME',
-    offline: true,
-  },
-  {
-    id: 'closures',
-    label: 'Travel mgmt & closures',
-    group: 'Access',
-    kind: 'geojson',
-    description:
-      'ODFW travel management areas, regulated hunt areas and winter range closures. Tap one for its name; check the regs for dates.',
-    attribution: 'Oregon Department of Fish and Wildlife',
-    data: featureQuery(`${ODFW}/WMU_AandH_TMA_PubLand_view/FeatureServer/2`),
-    refreshHours: 24 * 7,
     style: {
-      fill: '#dc2626',
-      line: '#991b1b',
-      fillOpacity: 0.12,
-      dashed: true,
+      fill: '#000000',
+      line: '#b91c1c',
+      fillOpacity: 0,
+      darkLine: '#fb7185',
     },
-    labelField: 'CLOSURE_NAME',
     offline: true,
   },
-  {
-    id: 'access-habitat',
-    label: 'Access & Habitat lands',
-    group: 'Access',
-    kind: 'geojson',
-    description:
-      'Private land opened to public hunting through the ODFW Access & Habitat program. Rules vary by property.',
-    attribution: 'Oregon Department of Fish and Wildlife',
-    data: featureQuery(`${ODFW}/WMU_AandH_TMA_PubLand_view/FeatureServer/1`),
-    refreshHours: 24 * 7,
-    style: { fill: '#9333ea', line: '#6b21a8', fillOpacity: 0.22 },
-    labelField: 'NAME',
-    offline: true,
-  },
-  {
-    id: 'wildlife-areas',
-    label: 'ODFW wildlife areas',
-    group: 'Access',
-    kind: 'geojson',
-    description:
-      'State wildlife areas. Some contain private inholdings that are not part of the area.',
-    attribution: 'Oregon Department of Fish and Wildlife',
-    data: featureQuery(
-      `${ODFW}/For_Download_ODFW_Wildlife_Areas/FeatureServer/18`
-    ),
-    refreshHours: 24 * 14,
-    style: { fill: '#0891b2', line: '#155e75', fillOpacity: 0.25 },
-    labelField: 'AreaName',
-    offline: true,
-  },
+  ...STATES.flatMap((s) => s.overlays),
   {
     id: 'mvum',
     label: 'Forest roads & trails (MVUM)',
@@ -301,11 +282,26 @@ export const OVERLAYS: Overlay[] = [
     attribution: 'National Interagency Fire Center (WFIGS)',
     data:
       'https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query' +
-      '?where=1%3D1&geometry=-124.8,41.9,-116.4,46.3&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects' +
+      `?where=1%3D1&geometry=${W},${S},${E},${N}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects` +
       '&outFields=poly_IncidentName,poly_GISAcres,poly_DateCurrent&outSR=4326&maxAllowableOffset=0.0005&geometryPrecision=5&f=geojson',
     refreshHours: 1,
-    style: { fill: '#f97316', line: '#c2410c', fillOpacity: 0.3 },
+    style: {
+      fill: '#f97316',
+      line: '#c2410c',
+      fillOpacity: 0.3,
+      darkLine: '#fb923c',
+    },
     labelField: 'poly_IncidentName',
+  },
+  {
+    id: 'contours',
+    label: 'Contour lines',
+    group: 'Terrain',
+    kind: 'contours',
+    description:
+      'Elevation contours drawn on your device from terrain data, labeled in your units. On by default in the Modern style; work offline where terrain is saved.',
+    attribution: 'Terrain: Mapzen / AWS Open Data (USGS 3DEP)',
+    opacity: 1,
   },
   {
     id: 'hillshade',
@@ -328,6 +324,12 @@ export const OVERLAYS: Overlay[] = [
   },
 ]
 
+/** MapLibre layer ids for a raster overlay: one per state piece. */
+export const rasterLayerIds = (o: Overlay) =>
+  o.parts
+    ? o.parts.map((p, i) => (i === 0 ? `ov-${o.id}` : `ov-${o.id}-${p.state}`))
+    : [`ov-${o.id}`]
+
 export const SLOPE_LEGEND = [
   { label: '15–25°', color: '#fde047' },
   { label: '25–30°', color: '#fbbf24' },
@@ -338,11 +340,6 @@ export const SLOPE_LEGEND = [
 
 export const TERRAIN_ATTRIBUTION = 'Terrain: Mapzen / AWS Open Data (USGS 3DEP)'
 
-// Services for "what's here?" lookups on tap
-export const LOOKUPS = {
-  ownership: `${ODFW}/WMU_AandH_TMA_PubLand_view/FeatureServer/3`, // Oregon 1:24k public ownership (ODF)
-  sma: 'https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer',
-  wmu: `${ODFW}/For_Download_Wildlife_Management_Units_(WMUs)/FeatureServer/19`,
-  taxlots:
-    'https://gis.wrd.state.or.us/server/rest/services/tax/Tax_Lots_Public_View_WGS84/MapServer/2',
-}
+// National land-status service for "what's here?" where a state has nothing better
+export const NATIONAL_SMA =
+  'https://gis.blm.gov/arcgis/rest/services/lands/BLM_Natl_SMA_Cached_without_PriUnk/MapServer'

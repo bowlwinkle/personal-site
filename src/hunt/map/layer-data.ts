@@ -4,48 +4,112 @@ import { Overlay } from './layers'
 // GeoJSON overlays are downloaded once, kept in IndexedDB, and refreshed in
 // the background when they're older than the layer's refreshHours. That's
 // what makes hunt units and closures show up with no signal.
+//
+// A layer that spans states downloads each state's piece separately (cached
+// as "<layer>:<state>") and the map shows them merged. Every feature gets its
+// name copied to `_label`, whatever the publisher called that field.
 
-type Cached = { at: number; data: GeoJSON.FeatureCollection }
+type FC = GeoJSON.FeatureCollection
+type Cached = { at: number; data: FC }
 
-const inflight = new Map<string, Promise<GeoJSON.FeatureCollection | null>>()
+const inflight = new Map<string, Promise<FC>>()
 
-async function download(
-  overlay: Overlay
-): Promise<GeoJSON.FeatureCollection | null> {
-  const res = await fetch(overlay.data!)
-  if (!res.ok) throw new Error(`${overlay.label}: ${res.status}`)
-  const data = (await res.json()) as GeoJSON.FeatureCollection
+export async function fetchGeoJson(url: string, what: string): Promise<FC> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${what}: ${res.status}`)
+  const data = (await res.json()) as FC & { error?: { message: string } }
+  if (data.error) throw new Error(`${what}: ${data.error.message}`)
   if (!Array.isArray(data.features))
-    throw new Error(`${overlay.label}: unexpected response`)
-  await idb.set('layers', overlay.id, { at: Date.now(), data } satisfies Cached)
+    throw new Error(`${what}: unexpected response`)
   return data
 }
 
 /**
- * Calls `onData` with the cached copy right away (if there is one), then again
- * with a fresh download when the cache is stale.
+ * Calls `onData` with the cached copy under `key` right away (if there is
+ * one), then again with a fresh download when the cache is stale.
  */
-export async function loadOverlayData(
-  overlay: Overlay,
-  onData: (fc: GeoJSON.FeatureCollection) => void
+export async function loadCached(
+  key: string,
+  refreshHours: number,
+  download: () => Promise<FC>,
+  onData: (fc: FC) => void
 ) {
-  const cached = await idb.get<Cached>('layers', overlay.id)
+  const cached = await idb.get<Cached>('layers', key)
   if (cached) onData(cached.data)
-  const stale =
-    !cached || Date.now() - cached.at > (overlay.refreshHours ?? 24) * 3600000
+  const stale = !cached || Date.now() - cached.at > refreshHours * 3600000
   if (!stale || !navigator.onLine) return
 
-  let p = inflight.get(overlay.id)
+  let p = inflight.get(key)
   if (!p) {
-    p = download(overlay).finally(() => inflight.delete(overlay.id))
-    inflight.set(overlay.id, p)
+    p = download()
+      .then(async (data) => {
+        await idb.set('layers', key, { at: Date.now(), data } satisfies Cached)
+        return data
+      })
+      .finally(() => inflight.delete(key))
+    inflight.set(key, p)
   }
   try {
-    const fresh = await p
-    if (fresh) onData(fresh)
+    onData(await p)
   } catch (e) {
-    console.warn('Overlay download failed', e)
+    console.warn('Layer download failed', e)
   }
+}
+
+type Piece = { key: string; url: string; labelField?: string }
+
+function pieces(o: Overlay): Piece[] {
+  if (o.parts)
+    return o.parts.flatMap((p) =>
+      p.data
+        ? [{ key: `${o.id}:${p.state}`, url: p.data, labelField: p.labelField }]
+        : []
+    )
+  return o.data ? [{ key: o.id, url: o.data, labelField: o.labelField }] : []
+}
+
+function withLabels(fc: FC, field?: string): GeoJSON.Feature[] {
+  if (!field) return fc.features
+  return fc.features.map((f) => ({
+    ...f,
+    properties: { ...f.properties, _label: f.properties?.[field] ?? '' },
+  }))
+}
+
+const merge = (byPiece: Map<string, GeoJSON.Feature[]>): FC => ({
+  type: 'FeatureCollection',
+  features: Array.from(byPiece.values()).flat(),
+})
+
+/** Loads every piece of an overlay; `onData` gets them merged, as they arrive. */
+export async function loadOverlayData(
+  overlay: Overlay,
+  onData: (fc: FC) => void
+) {
+  const byPiece = new Map<string, GeoJSON.Feature[]>()
+  await Promise.all(
+    pieces(overlay).map((p) =>
+      loadCached(
+        p.key,
+        overlay.refreshHours ?? 24,
+        () => fetchGeoJson(p.url, overlay.label),
+        (fc) => {
+          byPiece.set(p.key, withLabels(fc, p.labelField))
+          onData(merge(byPiece))
+        }
+      )
+    )
+  )
+}
+
+/** The saved copy of an overlay (all states), for offline lookups. */
+export async function savedOverlayData(overlay: Overlay): Promise<FC> {
+  const byPiece = new Map<string, GeoJSON.Feature[]>()
+  for (const p of pieces(overlay)) {
+    const cached = await idb.get<Cached>('layers', p.key)
+    if (cached) byPiece.set(p.key, withLabels(cached.data, p.labelField))
+  }
+  return merge(byPiece)
 }
 
 /** A point inside each polygon's largest ring, for labels. */

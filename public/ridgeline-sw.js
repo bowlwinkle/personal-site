@@ -10,13 +10,14 @@
  * Everything else is left alone.
  */
 
-const SHELL = 'ridgeline-shell-v1'
+const SHELL = 'ridgeline-shell-v2'
 const TILES = 'ridgeline-tiles'
 
 const VENDOR = [
   '/vendor/maplibre-gl/maplibre-gl.mjs',
   '/vendor/maplibre-gl/maplibre-gl-worker.mjs',
   '/vendor/maplibre-gl/maplibre-gl.css',
+  '/vendor/maplibre-contour/index.mjs',
 ]
 
 const TILE_HOSTS = [
@@ -30,7 +31,8 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(SHELL)
       await cache.add(new Request('/', { cache: 'reload' })).catch(() => {})
-      // MapLibre is served from /vendor (see scripts/copy-maplibre.js)
+      // MapLibre and maplibre-contour are served from /vendor (see
+      // scripts/copy-maplibre.js)
       await Promise.all(
         VENDOR.map((f) =>
           cache.add(new Request(f, { cache: 'reload' })).catch(() => {})
