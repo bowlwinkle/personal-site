@@ -31,14 +31,14 @@ export function HuntRoute() {
   if (LOCAL_DEV_NO_AUTH) {
     setLocalOnly(true)
     return (
-      <GoogleAuthProvider>
+      <GoogleAuthProvider audience="hunt">
         <div className="huntGate">{app}</div>
       </GoogleAuthProvider>
     )
   }
 
   return (
-    <GoogleAuthProvider>
+    <GoogleAuthProvider audience="hunt">
       <div className="huntGate">
         <SignInGate title="Ridgeline">{app}</SignInGate>
       </div>

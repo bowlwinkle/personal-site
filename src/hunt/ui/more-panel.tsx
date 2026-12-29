@@ -102,7 +102,7 @@ export function MorePanel({
         ))}
       </div>
       <div className="hRow wrap">
-        <a className="hBtn" href="/me">
+        <a className="hBtn" href="/">
           <ArrowLeft size={16} /> Back to site
         </a>
         <button type="button" className="hBtn" onClick={onSignOut}>

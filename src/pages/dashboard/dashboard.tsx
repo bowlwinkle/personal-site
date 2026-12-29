@@ -232,8 +232,7 @@ export function DashboardPage() {
 
   // STATE 1: Whitelist check failed (403 Unauthorized)
   const isWhitelistError = authState.error && (
-    authState.error.toLowerCase().includes('unauthorized') || 
-    authState.error.toLowerCase().includes('belongs exclusively')
+    authState.error.toLowerCase().includes('unauthorized')
   );
 
   if (isWhitelistError && !authState.isAuthenticated) {
@@ -247,7 +246,7 @@ export function DashboardPage() {
             <Header as="h1" className="unauthorizedHeader">403: Access Denied</Header>
             <Divider className="panelDivider" />
             <p className="unauthorizedText">
-              This dashboard belongs exclusively to <strong>lucas.gansberg@gmail.com</strong>.
+              This dashboard is private, and this Google account doesn't have access.
             </p>
             <p className="unauthorizedSubtext">
               {authState.error}

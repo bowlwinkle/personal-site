@@ -1,3 +1,5 @@
+import { AuthAudience, isAllowed } from './allowlist'
+
 // Types representing the structures returned by Google APIs
 export interface GoogleProfile {
   email: string;
@@ -32,24 +34,42 @@ export interface AuthState {
 }
 
 
-// Whitelist Configuration
-const ALLOWED_OWNER_EMAIL = 'lucas.gansberg@gmail.com';
-const STORAGE_KEY_TOKEN = 'ag_sync_oauth_token';
-const STORAGE_KEY_PROFILE = 'ag_sync_user_profile';
+// Who may sign in is decided by src/features/allowlist.ts (fingerprints from
+// build secrets, no addresses in the code).
 
-// Scopes required for pulling tasks, calendar events, and identifying the user (read-write for events/tasks).
-// drive.appdata: the hunting map (/hunt) keeps its data in a hidden app folder in
-// your Drive. It can only see files it created there, nothing else in Drive.
-const REQUESTED_SCOPES = [
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/tasks',
-  'https://www.googleapis.com/auth/calendar.events',
-  'https://www.googleapis.com/auth/drive.appdata'
-].join(' ');
-
+// Each part of the site asks Google only for what it uses, and keeps its own
+// saved sign-in, so signing in to one doesn't sign you in to the other.
+const AUDIENCES: Record<
+  AuthAudience,
+  { scopes: string[]; tokenKey: string; profileKey: string }
+> = {
+  // /me and /dashboard: Tasks and Calendar
+  site: {
+    scopes: [
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/tasks',
+      'https://www.googleapis.com/auth/calendar.events',
+    ],
+    tokenKey: 'ag_sync_oauth_token',
+    profileKey: 'ag_sync_user_profile',
+  },
+  // /hunt: only its own hidden app folder in Drive (it can't see any other
+  // file) and who you are
+  hunt: {
+    scopes: [
+      'https://www.googleapis.com/auth/userinfo.email',
+      'https://www.googleapis.com/auth/drive.appdata',
+    ],
+    tokenKey: 'ridgeline_oauth_token',
+    profileKey: 'ridgeline_user_profile',
+  },
+}
 
 export class WorkspaceSyncEngine {
   private clientId: string;
+  private audience: AuthAudience;
+  private tokenKey: string;
+  private profileKey: string;
   private authState: AuthState = {
     token: null,
     profile: null,
@@ -60,8 +80,11 @@ export class WorkspaceSyncEngine {
 
   private onStateChangeCallback?: (state: AuthState) => void;
 
-  constructor(clientId: string) {
+  constructor(clientId: string, audience: AuthAudience = 'site') {
     this.clientId = clientId;
+    this.audience = audience;
+    this.tokenKey = AUDIENCES[audience].tokenKey;
+    this.profileKey = AUDIENCES[audience].profileKey;
     this.loadPersistedSession();
   }
 
@@ -86,29 +109,34 @@ export class WorkspaceSyncEngine {
    * Checks localStorage for existing sessions to bootstrap performance
    */
   private loadPersistedSession(): void {
-    const token = localStorage.getItem(STORAGE_KEY_TOKEN);
-    const profileJson = localStorage.getItem(STORAGE_KEY_PROFILE);
+    const token = localStorage.getItem(this.tokenKey);
+    const profileJson = localStorage.getItem(this.profileKey);
+    if (!token || !profileJson) return;
 
-    if (token && profileJson) {
-      try {
-        const profile = JSON.parse(profileJson) as GoogleProfile;
-        
-        // Double check the persistent state hasn't been tampered with
-        if (profile.email.toLowerCase() === ALLOWED_OWNER_EMAIL.toLowerCase()) {
-          this.authState = {
-            token,
-            profile,
-            error: null,
-            isAuthenticated: true,
-            isValidating: false
-          };
-        } else {
-          this.logout();
-        }
-      } catch (e) {
-        this.logout();
-      }
+    let profile: GoogleProfile;
+    try {
+      profile = JSON.parse(profileJson) as GoogleProfile;
+    } catch (e) {
+      this.logout();
+      return;
     }
+
+    // Re-check the saved account against the allowlist before letting it in
+    // (works offline: it's a local hash, no network)
+    this.authState = { ...this.authState, isValidating: true };
+    isAllowed(profile.email ?? '', this.audience).then(
+      (ok) => {
+        if (!ok) return this.logout();
+        this.updateState({
+          token,
+          profile,
+          error: null,
+          isAuthenticated: true,
+          isValidating: false,
+        });
+      },
+      () => this.logout()
+    );
   }
 
 
@@ -128,7 +156,7 @@ export class WorkspaceSyncEngine {
 
       const client = (window as any).google.accounts.oauth2.initTokenClient({
         client_id: this.clientId,
-        scope: REQUESTED_SCOPES,
+        scope: AUDIENCES[this.audience].scopes.join(' '),
         callback: async (response: any) => {
           if (response.error) {
             this.updateState({ 
@@ -166,15 +194,14 @@ export class WorkspaceSyncEngine {
 
       const profile: GoogleProfile = await response.json();
 
-      // STRICT SECURITY BOUNDARY:
-      // We block any profile whose email does not match the hardcoded owner whitelist
-      if (profile.email.toLowerCase() !== ALLOWED_OWNER_EMAIL.toLowerCase()) {
-        throw new Error(`Unauthorized. This dashboard belongs exclusively to ${ALLOWED_OWNER_EMAIL}. Access has been denied.`);
+      // The allowlist (fingerprints only; see allowlist.ts)
+      if (!(await isAllowed(profile.email, this.audience))) {
+        throw new Error("Unauthorized. This Google account doesn't have access here.");
       }
 
       // If validation succeeds, commit session details to browser storage
-      localStorage.setItem(STORAGE_KEY_TOKEN, token);
-      localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile));
+      localStorage.setItem(this.tokenKey, token);
+      localStorage.setItem(this.profileKey, JSON.stringify(profile));
 
       this.updateState({
         token,
@@ -402,8 +429,8 @@ export class WorkspaceSyncEngine {
    * Terminate active tokens, remove session footprint from storage, and notify observers
    */
   public logout(): void {
-    localStorage.removeItem(STORAGE_KEY_TOKEN);
-    localStorage.removeItem(STORAGE_KEY_PROFILE);
+    localStorage.removeItem(this.tokenKey);
+    localStorage.removeItem(this.profileKey);
 
     this.updateState({
       token: null,
