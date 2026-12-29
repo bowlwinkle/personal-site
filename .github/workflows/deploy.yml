@@ -46,6 +46,9 @@ jobs:
         run: yarn build-github-pages
         env:
           REACT_APP_GOOGLE_CLIENT_ID: ${{ secrets.REACT_APP_GOOGLE_CLIENT_ID }}
+          # Sign-in fingerprints (scripts/email-hash.js); no emails in the code
+          REACT_APP_OWNER_HASH: ${{ secrets.REACT_APP_OWNER_HASH }}
+          REACT_APP_HUNT_HASHES: ${{ secrets.REACT_APP_HUNT_HASHES }}
           CI: false
       - name: Remove deps
         run: rm -rf node_modules/

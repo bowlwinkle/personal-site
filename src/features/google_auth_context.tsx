@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import { WorkspaceSyncEngine, AuthState, TaskItem, CalendarEvent } from './google_workspace_sync'
 import { config } from '../config'
+import { AuthAudience } from './allowlist'
 
 interface GoogleAuthContextType {
   authState: AuthState
@@ -16,9 +17,16 @@ interface GoogleAuthContextType {
 
 const GoogleAuthContext = createContext<GoogleAuthContextType | undefined>(undefined)
 
-export const GoogleAuthProvider = ({ children }: { children: ReactNode }) => {
+export const GoogleAuthProvider = ({
+  children,
+  audience = 'site',
+}: {
+  children: ReactNode
+  /** 'hunt' for the map: Drive app folder only, its own saved sign-in */
+  audience?: AuthAudience
+}) => {
   // Instantiate the sync engine once
-  const [engine] = useState(() => new WorkspaceSyncEngine(config.googleClientId))
+  const [engine] = useState(() => new WorkspaceSyncEngine(config.googleClientId, audience))
   const [authState, setAuthState] = useState<AuthState>({
     token: null,
     profile: null,
